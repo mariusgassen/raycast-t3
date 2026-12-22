@@ -56,14 +56,17 @@ The extension follows T3's web and iOS apps in wording, status, order of informa
 | Section   | Contents                                                 | Status label and colour                        |
 | --------- | -------------------------------------------------------- | ---------------------------------------------- |
 | Needs you | Waiting for approval or input. Always first              | Approval (amber), Input (indigo)               |
+| Pinned    | Pinned in T3, also while they work                       | As in the other sections                       |
 | Active    | Everything else that is not settled, snoozed or archived | Done, Failed (red), or none, by T3's own rules |
 | Working   | Running, or waiting on subagents and background work     | Working (sky), Waiting (grey)                  |
+| Snoozed   | Snoozed in T3                                            | When it returns                                |
 | Settled   | Settled in T3                                            | As above                                       |
 
 - Labels are those of the iOS app. T3 has no "Needs you" section: it keeps such threads in Active. A separate section puts them first, as this extension needs.
-- The other sections stand in the order of T3's web app, where active threads come first and have no title.
-- Newest activity first within a section, settled threads by when they were settled. T3's pins, groups and manual order are left out for now.
-- Snoozed threads are hidden, unless they wait for an approval. Of the settled ones the server sends the newest 25; older ones are only in T3 Code.
+- The other sections stand in the order of T3's web app, where active threads have no title when nothing stands above them.
+- Newest activity first within a section, settled threads by when they were settled, snoozed ones by when they return, and pinned ones in T3's order. T3's groups and the manual order of active threads are left out for now.
+- A snoozed or settled thread that waits for an approval moves to "Needs you". The server sends the newest 25 settled threads. "Load Older Threads" asks `orchestration.getOlderSettledThreads` for 25 more. They are gone after a reconnect and can be loaded again.
+- `⌘S` settles a thread or takes it back, without a question because it can be undone. It is only offered when the thread neither runs nor asks something, as T3 refuses it otherwise, and settling would stop background work.
 - As in T3, a waiting subagent marks its parent thread. The request screen names the subagent.
 - `↵` on an approval or a question opens the request. `↵` on anything else opens the conversation. "Open in Browser" uses the paired server's own web app, because the desktop app may not be connected to that server. The desktop app is a separate action.
 

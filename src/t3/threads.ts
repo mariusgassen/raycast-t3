@@ -23,6 +23,9 @@ interface ThreadShell {
   readonly activeAt: number;
   readonly isSettled: boolean;
   readonly settledAt: number | undefined;
+  readonly isPinned: boolean;
+  readonly pinOrder: string | undefined;
+  readonly createdAt: number;
   readonly snoozedAt: number | undefined;
   readonly snoozedUntil: number | undefined;
 }
@@ -30,12 +33,14 @@ interface ThreadShell {
 export interface ThreadList {
   readonly threads: ReadonlyMap<string, ThreadShell>;
   readonly projects: ReadonlyMap<string, string>;
+  /** Where the settled threads start that the server left out. Undefined when there are none. */
+  readonly olderSettled?: { readonly settledAt: string; readonly threadId?: string } | undefined;
 }
 
 export type ThreadStatus =
   "approval" | "input" | "request" | "setting-up" | "working" | "waiting" | "failed" | "limited" | "done" | "ready";
 
-export type ThreadSection = "needs-you" | "active" | "working" | "settled";
+export type ThreadSection = "needs-you" | "pinned" | "active" | "working" | "snoozed" | "settled";
 
 export interface RequestRef {
   readonly threadId: string;
@@ -49,7 +54,12 @@ export interface ThreadRow {
   readonly project: string;
   readonly section: ThreadSection;
   readonly status: ThreadStatus;
+  readonly isRunning: boolean;
+  /** T3 refuses to settle a thread that runs or asks something. */
+  readonly canSettle: boolean;
+  /** For a settled thread, when it was settled. */
   readonly activeAt: number;
+  readonly snoozedUntil: number | undefined;
   /** The approval to open. It can belong to a subagent of this thread. */
   readonly approval: RequestRef | undefined;
   /** The question to answer. It can belong to a subagent of this thread. */
@@ -94,6 +104,9 @@ function decodeThread(value: unknown): ThreadShell | undefined {
     activeAt: Math.max(0, ...activity.filter((time) => time !== undefined)) || (asTime(thread.updatedAt) ?? 0),
     isSettled: thread.settledOverride === "settled",
     settledAt: asTime(thread.settledAt),
+    isPinned: asTime(thread.pinnedAt) !== undefined,
+    pinOrder: asString(thread.pinOrderKey),
+    createdAt: asTime(thread.createdAt) ?? 0,
     snoozedAt: asTime(thread.snoozedAt),
     snoozedUntil: asTime(thread.snoozedUntil),
   };
@@ -118,7 +131,10 @@ function applySnapshot(list: ThreadList, item: JsonRecord): ThreadList {
     const thread = decodeThread(value);
     if (thread) threads.set(thread.id, thread);
   }
-  return { threads, projects };
+  const older = asRecord(snapshot.olderSettled);
+  const settledAt = asString(older?.before);
+  const hasOlder = asArray(older?.counts).some((count) => (asNumber(asRecord(count)?.count) ?? 0) > 0);
+  return { threads, projects, olderSettled: settledAt && hasOlder ? { settledAt } : undefined };
 }
 
 /** Applies one item of `orchestration.subscribeShell`. Kinds this client does not know change nothing. */
@@ -229,9 +245,17 @@ const SECTION_OF: Record<ThreadStatus, ThreadSection> = {
   done: "active",
   ready: "active",
 };
-const SECTION_ORDER: readonly ThreadSection[] = ["needs-you", "active", "working", "settled"];
+const SECTION_ORDER: readonly ThreadSection[] = ["needs-you", "pinned", "active", "working", "snoozed", "settled"];
 
-function isHidden(thread: ThreadShell, status: ThreadStatus, now: number): boolean {
+/** T3's rules, with threads that need the user on top. */
+function sectionOf(thread: ThreadShell, status: ThreadStatus, now: number): ThreadSection {
+  if (isSnoozed(thread, status, now)) return "snoozed";
+  if (thread.isSettled && status !== "approval") return "settled";
+  const section = SECTION_OF[status];
+  return thread.isPinned && section !== "needs-you" ? "pinned" : section;
+}
+
+function isSnoozed(thread: ThreadShell, status: ThreadStatus, now: number): boolean {
   if (status === "approval") return false;
   if (thread.snoozedUntil === undefined || thread.snoozedUntil <= now) return false;
   // Snoozing an open question means "ask me later". Anything newer wakes the thread.
@@ -240,10 +264,32 @@ function isHidden(thread: ThreadShell, status: ThreadStatus, now: number): boole
   return !(thread.status === "failed" && (thread.completedAt ?? 0) > (thread.snoozedAt ?? 0));
 }
 
-/** The rows of the list: threads that need the user, then T3's own order of sections. Newest first in each. */
+/** Loaded threads count as older than what the stream says about them. */
+export function withOlderSettled(list: ThreadList, page: unknown, limit: number): ThreadList {
+  const values = asArray(asRecord(page)?.threads);
+  const older = values.flatMap((value) => decodeThread(value) ?? []);
+  const last = asRecord(values.at(-1));
+  const [settledAt, threadId] = [asString(last?.settledAt), asString(last?.id)];
+  const hasMore = values.length >= limit && settledAt && threadId;
+  return {
+    ...list,
+    threads: new Map([...older.map((thread) => [thread.id, thread] as const), ...list.threads]),
+    olderSettled: hasMore ? { settledAt, threadId } : undefined,
+  };
+}
+
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** T3's order of pinned threads: those placed by hand, then the newest. */
+const comparePinned = (a: ThreadShell, b: ThreadShell) =>
+  a.pinOrder !== undefined && b.pinOrder !== undefined
+    ? compareText(a.pinOrder, b.pinOrder)
+    : Number(a.pinOrder === undefined) - Number(b.pinOrder === undefined) || b.createdAt - a.createdAt;
+
+/** The rows of the list: threads that need the user, then T3's own sections in its order. */
 export function threadRows({ threads, projects }: ThreadList, now = Date.now()): ThreadRow[] {
   const asks = asksOfChildren(threads);
-  const rows: ThreadRow[] = [];
+  const entries: { readonly thread: ThreadShell; readonly row: ThreadRow }[] = [];
   for (const thread of threads.values()) {
     const isNested = thread.isSubagent || thread.isSideChat || thread.isWorkflowStep;
     const isReachable = thread.parentId !== undefined && threads.has(thread.parentId) && !thread.isWorkflowStep;
@@ -251,25 +297,32 @@ export function threadRows({ threads, projects }: ThreadList, now = Date.now()):
     if (isNested && (isReachable || !asksApproval(thread) || !isLive(thread))) continue;
     const ask = asks.get(thread.id) ?? {};
     const status = statusOf(thread, ask);
-    if (isHidden(thread, status, now)) continue;
+    const section = sectionOf(thread, status, now);
     const asker = asksApproval(thread) ? thread : ask.approvalFrom;
-    const isSettled = thread.isSettled && status !== "approval";
     const activeAt = Math.max(thread.activeAt, asker?.request?.createdAt ?? 0);
-    rows.push({
+    const row: ThreadRow = {
       id: thread.id,
       title: thread.title,
       project: (thread.projectId && projects.get(thread.projectId)) || "No project",
-      section: isSettled ? "settled" : SECTION_OF[status],
+      section,
       status,
-      activeAt: isSettled ? (thread.settledAt ?? activeAt) : activeAt,
+      isRunning: SECTION_OF[status] === "working",
+      canSettle: section !== "settled" && SECTION_OF[status] === "active",
+      activeAt: section === "settled" ? (thread.settledAt ?? activeAt) : activeAt,
+      snoozedUntil: section === "snoozed" ? thread.snoozedUntil : undefined,
       approval: requestOf(asker),
       question: requestOf(asksQuestion(thread) ? thread : ask.questionFrom),
-    });
+    };
+    entries.push({ thread, row });
   }
-  return rows.sort(
-    (a, b) =>
-      SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section) ||
-      b.activeAt - a.activeAt ||
-      a.id.localeCompare(b.id),
-  );
+  return entries
+    .sort(
+      (a, b) =>
+        SECTION_ORDER.indexOf(a.row.section) - SECTION_ORDER.indexOf(b.row.section) ||
+        (a.row.section === "pinned" && comparePinned(a.thread, b.thread)) ||
+        (a.row.snoozedUntil ?? 0) - (b.row.snoozedUntil ?? 0) ||
+        b.row.activeAt - a.row.activeAt ||
+        a.row.id.localeCompare(b.row.id),
+    )
+    .map(({ row }) => row);
 }

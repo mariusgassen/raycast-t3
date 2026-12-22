@@ -29,6 +29,10 @@ You can set the address in the extension settings, so that it is already filled 
 
 The pairing lets the extension read your threads, answer requests and send messages **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
 
+## Threads
+
+The list has T3 Code's sections: pinned, active, working, snoozed and settled. Threads that need you stand on top. `⌘S` settles a thread or takes it back, and "Load Older Threads" at the end shows more settled ones.
+
 ## Answer and reply
 
 - `↵` on a thread marked **Input** shows the agent's questions. `⌘↵` sends your answers.

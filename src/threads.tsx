@@ -18,12 +18,15 @@ import { PairForm } from "./pair";
 import { STATUS_TAGS } from "./status";
 import type { Pairing, T3Client, ThreadRow, ThreadSection } from "./t3";
 import { OpenThreadActions } from "./t3-app";
-import { ConversationAction, RequestActions } from "./thread-actions";
+import { ConversationAction, RequestActions, SettleAction } from "./thread-actions";
+import { timeText } from "./time";
 
 const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
   { id: "needs-you", title: "Needs You" },
+  { id: "pinned", title: "Pinned" },
   { id: "active", title: "Active" },
   { id: "working", title: "Working" },
+  { id: "snoozed", title: "Snoozed" },
   { id: "settled", title: "Settled" },
 ];
 
@@ -97,9 +100,22 @@ function ThreadList({
   onChangeServer,
   onDisconnect,
 }: ConnectionProps & { client: T3Client }) {
-  const { phase, rows, hasLoaded, error } = useSyncExternalStore(client.subscribe, client.getState);
+  const { phase, rows, hasLoaded, hasOlderSettled, error } = useSyncExternalStore(client.subscribe, client.getState);
   const isReconnecting = phase === "reconnecting";
-  const needsUser = rows.some(({ section }) => section === "needs-you");
+  const hasRowsAboveActive = rows.some(({ section }) => section === "needs-you" || section === "pinned");
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+
+  async function loadOlder() {
+    if (isLoadingOlder) return;
+    setIsLoadingOlder(true);
+    try {
+      await client.loadOlderSettled();
+    } catch (cause) {
+      await showFailureToast(cause, { title: "Could not load older threads" });
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  }
 
   const serverActions = (
     <ActionPanel.Section title={pairing.serverName}>
@@ -132,7 +148,7 @@ function ThreadList({
 
   return (
     <List
-      isLoading={phase !== "live"}
+      isLoading={phase !== "live" || isLoadingOlder}
       navigationTitle={isReconnecting ? "Threads (reconnecting…)" : "Threads"}
       searchBarPlaceholder={isReconnecting ? "Connection lost. This list may be out of date." : "Search threads"}
     >
@@ -145,12 +161,25 @@ function ThreadList({
       )}
       {/* As in T3, active threads have no title when they come first. */}
       {SECTIONS.map(({ id, title }) => (
-        <List.Section key={id} title={id === "active" && !needsUser ? undefined : title}>
+        <List.Section key={id} title={id === "active" && !hasRowsAboveActive ? undefined : title}>
           {rows
             .filter(({ section }) => section === id)
             .map((row) => (
               <ThreadItem key={row.id} row={row} client={client} pairing={pairing} serverActions={serverActions} />
             ))}
+          {id === "settled" && hasOlderSettled && (
+            <List.Item
+              id="load-older"
+              title="Load Older Threads"
+              icon={Icon.ArrowDown}
+              actions={
+                <ActionPanel>
+                  <Action title="Load Older Threads" icon={Icon.ArrowDown} onAction={loadOlder} />
+                  {serverActions}
+                </ActionPanel>
+              }
+            />
+          )}
         </List.Section>
       ))}
     </List>
@@ -172,12 +201,20 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
       title={row.title}
       subtitle={row.project}
       icon={{ source: Icon.Dot, tintColor: tag?.color ?? Color.SecondaryText }}
-      accessories={[...(tag ? [{ tag }] : []), ...(row.activeAt ? [{ date: new Date(row.activeAt) }] : [])]}
+      accessories={[
+        ...(tag ? [{ tag }] : []),
+        ...(row.snoozedUntil
+          ? [{ icon: Icon.Clock, text: `until ${timeText(row.snoozedUntil)}` }]
+          : row.activeAt
+            ? [{ date: new Date(row.activeAt) }]
+            : []),
+      ]}
       actions={
         <ActionPanel>
           <RequestActions client={client} row={row} pairing={pairing} />
           <ConversationAction client={client} row={row} pairing={pairing} />
           <OpenThreadActions pairing={pairing} threadId={row.id} />
+          <SettleAction client={client} row={row} pairing={pairing} />
           {serverActions}
         </ActionPanel>
       }

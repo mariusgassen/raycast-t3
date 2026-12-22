@@ -27,6 +27,7 @@ import {
 } from "./t3";
 import { OpenThreadActions } from "./t3-app";
 import { RequestActions, type ThreadProps } from "./thread-actions";
+import { timeText } from "./time";
 
 /** Agents write faster than a view should redraw. */
 const REDRAW_EVERY_MS = 250;
@@ -142,7 +143,7 @@ export function ConversationView({ threadId, ...props }: Props) {
             icon={Icon.Airplane}
             onAction={() => send(mustWait ? "queue" : "auto")}
           />
-          {!mustWait && row.section === "working" && (
+          {!mustWait && row.isRunning && (
             <Action
               title="Send After This Turn"
               icon={Icon.Clock}
@@ -298,17 +299,6 @@ function FullWidth({ client, threadId, title, turn, part, isLatest }: FullWidthP
       markdown={markdownOf(current, part)}
     />
   );
-}
-
-/** The time, with the date unless it is today. */
-function timeText(time: number): string {
-  const date = new Date(time);
-  const isToday = date.toDateString() === new Date().toDateString();
-  return date.toLocaleString(undefined, {
-    ...(!isToday && { day: "numeric", month: "short" }),
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 /** One line for the list, without the signs that format Markdown. */

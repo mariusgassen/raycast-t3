@@ -15,13 +15,22 @@ import {
   type Pairing,
   type ServerInfo,
 } from "./session";
-import { applyShellItem, EMPTY_THREAD_LIST, threadRows, type RequestRef, type ThreadRow } from "./threads";
+import {
+  applyShellItem,
+  EMPTY_THREAD_LIST,
+  threadRows,
+  withOlderSettled,
+  type RequestRef,
+  type ThreadRow,
+} from "./threads";
 
 export interface ClientState {
   /** `stopped` needs the user. `reconnecting` retries by itself. */
   readonly phase: "connecting" | "live" | "reconnecting" | "stopped";
   readonly rows: readonly ThreadRow[];
   readonly hasLoaded: boolean;
+  /** Whether the server has settled threads that `loadOlderSettled` would add. */
+  readonly hasOlderSettled: boolean;
   readonly error?: T3Error;
 }
 
@@ -65,6 +74,7 @@ export interface ClientOptions {
 // Trying again by itself cannot fix these.
 const FATAL = new Set(["unauthorized", "wrong-server", "unsupported-protocol", "insecure-address", "clock-skew"]);
 const RUN_ENDED = new Set(["completed", "interrupted", "failed", "cancelled"]);
+const SETTLED_PAGE_SIZE = 25;
 const RENEWAL_CHECK_MS = 60_000;
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000];
 
@@ -86,7 +96,8 @@ export const prepareReply = (threadId: string, text: string, previous?: Reply): 
     : { threadId, text, messageId: randomUUID(), commandId: randomUUID() };
 
 export class T3Client {
-  private state: ClientState = { phase: "connecting", rows: [], hasLoaded: false };
+  private state: ClientState = { phase: "connecting", rows: [], hasLoaded: false, hasOlderSettled: false };
+  private list = EMPTY_THREAD_LIST;
   private pairing: Pairing;
   private rpc: RpcConnection | undefined;
   private renewal: Promise<void> | undefined;
@@ -202,7 +213,7 @@ export class T3Client {
     if (this.isStopped) return rpc.close();
     this.rpc = rpc;
 
-    let list = EMPTY_THREAD_LIST;
+    this.list = EMPTY_THREAD_LIST;
     let hasSnapshot = false;
     // Renewing extends the session in place, so the open socket keeps working.
     const renewal = setInterval(() => {
@@ -216,11 +227,11 @@ export class T3Client {
           ...(capabilities.shellOlderSettled === true && { omitOlderSettled: true }),
         },
         (item) => {
-          list = applyShellItem(list, item);
+          this.list = applyShellItem(this.list, item);
           hasSnapshot ||= asRecord(item)?.kind === "snapshot";
           if (!hasSnapshot) return;
           onLive();
-          this.update({ phase: "live", rows: threadRows(list), hasLoaded: true });
+          this.showList();
         },
       );
       await done;
@@ -228,6 +239,33 @@ export class T3Client {
       clearInterval(renewal);
       rpc.close();
     }
+  }
+
+  private showList() {
+    const hasOlderSettled = this.list.olderSettled !== undefined;
+    this.update({ phase: "live", rows: threadRows(this.list), hasLoaded: true, hasOlderSettled });
+  }
+
+  /** Adds the next settled threads that the server left out of the list. */
+  async loadOlderSettled(): Promise<void> {
+    const rpc = this.requireLive();
+    const before = this.list.olderSettled;
+    if (!before) return;
+    const page = await rpc.call("orchestration.getOlderSettledThreads", { before, limit: SETTLED_PAGE_SIZE });
+    // After a reconnect the list starts anew, and this page would no longer fit.
+    if (this.rpc !== rpc || this.list.olderSettled !== before) return;
+    this.list = withOlderSettled(this.list, page, SETTLED_PAGE_SIZE);
+    this.showList();
+  }
+
+  /** Moves a thread to Settled or back. Doing it twice changes nothing. */
+  async setSettled(threadId: string, isSettled: boolean): Promise<void> {
+    if (!this.canRespond) throw new T3Error("missing-scope", "This connection can only read threads.");
+    await this.requireLive().call("orchestration.dispatchCommand", {
+      ...(isSettled ? { type: "thread.settle" } : { type: "thread.unsettle", reason: "user" }),
+      commandId: randomUUID(),
+      threadId,
+    });
   }
 
   private async loadThread(threadId: string, part = "bounded"): Promise<unknown> {
