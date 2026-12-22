@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Raycast build output
+dist/
+raycast-env.d.ts
+
+# Local reference checkouts and agent state
+.deps/
+.omc/
+
+.DS_Store
+*.log
+.env*

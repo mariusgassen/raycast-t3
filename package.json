@@ -1,0 +1,44 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "threads-for-t3-code",
+  "title": "Threads for T3 Code",
+  "description": "Unofficial extension to reach your T3 Code threads from Raycast.",
+  "icon": "icon.png",
+  "author": "mariusgassen",
+  "license": "MIT",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Developer Tools"
+  ],
+  "commands": [
+    {
+      "name": "open-app",
+      "title": "Open T3 Code",
+      "description": "Open the T3 Code desktop app, or bring it to the front.",
+      "mode": "no-view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.18.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3"
+  },
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist -o dist",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "lint:store": "ray lint",
+    "fix": "eslint . --fix && prettier --write .",
+    "check": "npm run lint && npm run build && npm run typecheck"
+  }
+}
