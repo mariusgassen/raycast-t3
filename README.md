@@ -25,7 +25,7 @@ Run this where your T3 Code server runs:
 t3 pair --scope orchestration:read --scope orchestration:operate --label "Raycast (unofficial)"
 ```
 
-Open **Threads** in Raycast and enter the server's address and the code, or paste the pairing link. The code works once, for 5 minutes. A T3 Connect hostname works too.
+Open **Threads** in Raycast and enter the server's address and the code, or paste the pairing link. You can also enter both in the extension settings: the next time you open **Threads**, it connects and replaces the previous server. The code works once, for 5 minutes. A T3 Connect hostname works too.
 
 In a container or behind a reverse proxy, `t3 pair` prints an internal address, because it only knows the server's own network. Enter the address you open T3 Code with and the printed token instead, or create a link with the right address:
 

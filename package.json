@@ -26,6 +26,23 @@
       "mode": "no-view"
     }
   ],
+  "preferences": [
+    {
+      "name": "server",
+      "title": "Server",
+      "description": "The address of your T3 Code server, or a pairing link. A new link connects the next time you open Threads.",
+      "type": "textfield",
+      "required": false,
+      "placeholder": "t3.example.com or the pairing link"
+    },
+    {
+      "name": "pairingCode",
+      "title": "Pairing Code",
+      "description": "Only needed if you entered an address. A code works once, and Raycast keeps the access it gives.",
+      "type": "password",
+      "required": false
+    }
+  ],
   "dependencies": {
     "@raycast/api": "^2.18.1",
     "@raycast/utils": "^2.3.3"

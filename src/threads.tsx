@@ -1,7 +1,18 @@
-import { Action, ActionPanel, Alert, Color, confirmAlert, Icon, List, showToast, Toast } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  Alert,
+  Color,
+  confirmAlert,
+  Icon,
+  List,
+  openExtensionPreferences,
+  showToast,
+  Toast,
+} from "@raycast/api";
 import { showFailureToast, usePromise } from "@raycast/utils";
 import { useState, useSyncExternalStore } from "react";
-import { loadPairing, removePairing, useClient } from "./connection";
+import { loadConnection, removePairing, useClient } from "./connection";
 import { PairForm } from "./pair";
 import { RequestDetail } from "./request";
 import { STATUS_TAGS } from "./status";
@@ -15,7 +26,7 @@ const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
 ];
 
 export default function Command() {
-  const { data: pairing, isLoading, error, revalidate, mutate } = usePromise(loadPairing);
+  const { data, isLoading, error, revalidate, mutate } = usePromise(loadConnection);
   const [isChanging, setIsChanging] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -26,11 +37,14 @@ export default function Command() {
       </List>
     );
   }
-  if (isLoading && !pairing) return <List isLoading />;
-  if (!pairing || isChanging) {
+  if (!data) return <List isLoading={isLoading} />;
+  const { pairing, configuration } = data;
+  // A new code in the settings replaces the current connection.
+  if (!pairing || isChanging || configuration.code) {
     return (
       <PairForm
-        origin={pairing?.origin}
+        address={(!configuration.code && pairing?.origin) || configuration.address}
+        configuredCode={configuration.code}
         onPaired={() => {
           setIsChanging(false);
           revalidate();
@@ -91,6 +105,7 @@ function ThreadList({
     <ActionPanel.Section title={pairing.serverName}>
       {phase !== "live" && <Action title="Retry Now" icon={Icon.ArrowClockwise} onAction={onRetry} />}
       <Action title="Change Server" icon={Icon.Link} onAction={onChangeServer} />
+      <Action title="Open Settings" icon={Icon.Gear} onAction={openExtensionPreferences} />
       <Action title="Disconnect" icon={Icon.Eject} style={Action.Style.Destructive} onAction={onDisconnect} />
     </ActionPanel.Section>
   );
