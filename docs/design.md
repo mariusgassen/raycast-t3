@@ -32,7 +32,7 @@ The extension connects to any reachable T3 Code server. It needs no T3 Code inst
 
 A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects and has an empty thread list. It must never replace the threads.
 
-**Extension settings.** The address, which fills in the form, and whether responses get their own rows. A code is not a setting: it works once and needs an answer on whether it worked, which settings cannot give.
+**Extension settings.** The address, which fills in the form, and those under "Settings" below. A code is not a setting: it works once and needs an answer on whether it worked, which settings cannot give.
 
 **T3 Connect.** A server's T3 Connect hostname works with a pairing code, so machines behind it are reachable now. Signing in with a T3 Connect account is not included: the relay accepts only the client IDs `t3-web` and `t3-mobile`, and an unofficial client must not pose as either. It needs a client ID from the T3 team.
 
@@ -152,6 +152,23 @@ Status: approved and built. Checked in the source of 0.1.17.
 - `creationSource` must be `web`, `mobile`, `mcp`, `provider` or `server`. There is no value for other clients, and `message.dispatch` is refused without one. An answer may leave it out, and the server then stores `web`.
 
 The user chose `web`, so that replies behave as in T3's own app: they also resume a queue that Stop has paused. No T3 screen was found that shows this field for a user's message. The connection itself stays listed as "T3 Threads (Raycast)". If T3 adds a value for other clients, use that.
+
+## Settings
+
+Status: approved and built. The names and values are those of T3's `ClientSettingsSchema` where it has them. T3 keeps these in each client, so this extension has its own. T3's defaults are the defaults.
+
+| Preference                                  | Values                                                | Rule                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `toolCallVisibility`                        | `showAll`, `hideSuccessful`, `hideAll`, `zen`         | `turnsOf` filters the entries                                                          |
+| `followUpBehavior`                          | `steer`, `queue`                                      | `replyModes` puts the main action first. While a request is open there is only `queue` |
+| `timestampFormat`                           | `locale`, `12-hour`, `24-hour`                        | Written times only. Raycast writes "5m ago" itself                                     |
+| `threadOpenTarget`                          | `conversation`, `browser`, `desktop`                  | Not in T3. Order of the actions. A request still comes first                           |
+| `showWorking`, `showSnoozed`, `showSettled` | Checkboxes. The first is `sidebarWorkingShelfEnabled` | `rowsInSections`, only for the list, so that open views still find their thread        |
+
+- As in T3, only commands, file changes, searches and tool calls can be hidden. Thoughts, plans, subagents and errors stay, except that `zen` leaves only answers, proposed plans, compactions and errors.
+- A step is successful when its status is `completed`, its exit code is 0 or absent, and T3 did not mark its output as a failure. An unknown status stays visible. T3 also searches the output for signs of failure. This client does not, so it can hide a step that T3 shows.
+- With `zen`, the answer is the last text of a finished run, or text the provider marked as final. A note before a message that joined the run is not an answer.
+- Left out: fonts, colours, panels, browser and voice, because Raycast decides them or they do nothing here. The send key too, as Raycast sets it. Auto-settle and snooze times belong to the server.
 
 ## Error states
 

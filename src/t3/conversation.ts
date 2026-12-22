@@ -14,6 +14,12 @@ interface Item {
   readonly runId: string | undefined;
   readonly messageId: string | undefined;
   readonly text: string;
+  /** Finished without an error, as far as T3 says. */
+  readonly isSuccessful: boolean;
+  /** The provider marked this text as the answer, not as a note along the way. */
+  readonly isFinalAnswer: boolean;
+  /** Sent on the side, so it does not end a response. */
+  readonly isAsync: boolean;
   readonly isByUser: boolean;
   readonly startedAt: number | undefined;
   /** When it ended, or last changed if it has not. */
@@ -57,6 +63,9 @@ export interface Turn {
   readonly entries: readonly TurnEntry[];
 }
 
+/** T3's `toolCallVisibility`. `zen` leaves only final answers. */
+export type StepVisibility = "showAll" | "hideSuccessful" | "hideAll" | "zen";
+
 const RUN_STATUSES: Record<string, TurnStatus> = {
   queued: "queued",
   preparing: "starting",
@@ -83,6 +92,8 @@ const STEPS: Record<string, string> = {
   approval_request: "Asked for an approval",
   user_input_request: "Asked a question",
 };
+/** T3 hides only these. Thoughts, plans, subagents and requests stay, except in `zen`. */
+const HIDEABLE_STEPS = new Set(["command_execution", "file_change", "file_search", "web_search", "dynamic_tool"]);
 const MAX_STEP_LENGTH = 100;
 
 function stepText(type: string, item: JsonRecord): string {
@@ -97,6 +108,12 @@ function stepText(type: string, item: JsonRecord): string {
   const text = visibleText([STEPS[type], detail].filter(Boolean).join(" ").replace(/\s+/g, " "));
   const characters = Array.from(text);
   return characters.length > MAX_STEP_LENGTH ? `${characters.slice(0, MAX_STEP_LENGTH).join("")}…` : text;
+}
+
+/** A command can complete and still fail. Its exit code outranks what T3 read from the output. */
+function reportsFailure(item: JsonRecord): boolean {
+  const exitCode = asNumber(item.exitCode);
+  return exitCode !== undefined ? exitCode !== 0 : item.outputIndicatesFailure === true;
 }
 
 function decodeItem(value: unknown): Item | undefined {
@@ -120,6 +137,9 @@ function decodeItem(value: unknown): Item | undefined {
     text,
     runId: asString(item.runId),
     messageId: asString(item.messageId),
+    isSuccessful: item.status === "completed" && !reportsFailure(item),
+    isFinalAnswer: item.phase === "final_answer",
+    isAsync: item.delivery === "async",
     isByUser: item.createdBy !== "agent" && item.createdBy !== "system",
     startedAt: asTime(item.startedAt),
     updatedAt: asTime(item.completedAt) ?? asTime(item.updatedAt),
@@ -239,20 +259,38 @@ function entryOf({ messages }: Conversation, { id, type, text, messageId }: Item
   return STEPS[type] && text ? { id, kind: "step", text } : undefined;
 }
 
+interface Group {
+  readonly id: string;
+  readonly runId?: string;
+  readonly message?: Turn["message"];
+  respondedAt?: number;
+  readonly parts: { readonly item: Item; readonly entry: TurnEntry }[];
+}
+
+const ACTIVE_RUNS = new Set<TurnStatus>(["starting", "working", "waiting"]);
+
+/** What to show of a response. `isEnd` says that its last text is the answer of a finished run. */
+function shownEntries({ parts }: Group, visibility: StepVisibility, isEnd: boolean): TurnEntry[] {
+  const isShown = ({ item, entry }: Group["parts"][number]) => {
+    if (visibility === "zen") {
+      if (entry.kind === "error" || item.type === "compaction" || item.type === "proposed_plan") return true;
+      return entry.kind === "text" && (item.isFinalAnswer || (isEnd && item === answer));
+    }
+    if (visibility === "showAll" || !HIDEABLE_STEPS.has(item.type)) return true;
+    return visibility === "hideSuccessful" && !item.isSuccessful;
+  };
+  const answer = parts.findLast(({ item }) => item.type === "assistant_message" && !item.isAsync)?.item;
+  return parts.filter(isShown).map(({ entry }) => entry);
+}
+
 /** The thread as messages and the agent's responses, oldest first. Queued messages come last. */
-export function turnsOf(conversation: Conversation): readonly Turn[] {
+export function turnsOf(conversation: Conversation, visibility: StepVisibility = "showAll"): readonly Turn[] {
   const { items, runs, messages } = conversation;
-  const groups: {
-    id: string;
-    runId?: string;
-    message?: Turn["message"];
-    respondedAt?: number;
-    entries: TurnEntry[];
-  }[] = [];
+  const groups: Group[] = [];
   // Items of one run can stand between those of another, so each run has its own latest group.
-  const latestOfRun = new Map<string, (typeof groups)[number]>();
+  const latestOfRun = new Map<string, Group>();
   const queued = new Set([...runs.values()].flatMap((run) => (run.status === "queued" ? (run.messageId ?? []) : [])));
-  const start = (group: (typeof groups)[number]) => {
+  const start = (group: Group) => {
     groups.push(group);
     if (group.runId) latestOfRun.set(group.runId, group);
     return group;
@@ -269,21 +307,26 @@ export function turnsOf(conversation: Conversation): readonly Turn[] {
     const run = item.runId ? { runId: item.runId } : {};
     if (item.type === "user_message") {
       if (item.messageId && queued.has(item.messageId)) continue;
-      start({ id: item.messageId ?? item.id, ...run, message: messageOf(item.messageId, item), entries: [] });
+      start({ id: item.messageId ?? item.id, ...run, message: messageOf(item.messageId, item), parts: [] });
       continue;
     }
     const entry = entryOf(conversation, item);
     if (!entry) continue;
     const known = item.runId ? latestOfRun.get(item.runId) : groups.at(-1);
-    const group = known ?? start({ id: item.id, ...run, entries: [] });
-    group.entries.push(entry);
+    const group = known ?? start({ id: item.id, ...run, parts: [] });
+    group.parts.push({ item, entry });
     const respondedAt = Math.max(group.respondedAt ?? 0, item.updatedAt ?? 0);
     if (respondedAt > 0) group.respondedAt = respondedAt;
   }
 
-  const turns = groups.map(({ id, runId, message, respondedAt, entries }): Turn => {
+  const turns = groups.flatMap((group): Turn | [] => {
+    const { id, runId, message, respondedAt } = group;
     const isLatestOfRun = runId !== undefined && latestOfRun.get(runId)?.id === id;
     const status = (isLatestOfRun && RUN_STATUSES[runs.get(runId)?.status ?? ""]) || "unknown";
+    const isEnd = (runId === undefined || isLatestOfRun) && !ACTIVE_RUNS.has(status);
+    const entries = shownEntries(group, visibility, isEnd);
+    // Nothing is left of it. While the agent works, its status still counts.
+    if (!message && entries.length === 0 && (status === "done" || status === "unknown")) return [];
     return {
       id,
       status,

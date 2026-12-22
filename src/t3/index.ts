@@ -3,7 +3,9 @@ export { parsePairingInput, readPastedLink, transportOf } from "./address";
 export { visibleText } from "./approval";
 export type { Approval, ApprovalOption, Decision } from "./approval";
 export {
+  mustWait,
   prepareReply,
+  replyModes,
   T3Client,
   type AnswerOutcome,
   type ClientState,
@@ -11,7 +13,7 @@ export {
   type Reply,
   type ReplyMode,
 } from "./client";
-export { turnsOf, withOlder, type Conversation, type Turn, type TurnStatus } from "./conversation";
+export { turnsOf, withOlder, type Conversation, type StepVisibility, type Turn, type TurnStatus } from "./conversation";
 export { T3Error, toT3Error } from "./errors";
 export {
   buildAnswers,
@@ -23,4 +25,4 @@ export {
   type QuestionRequest,
 } from "./question";
 export { CLIENT_LABEL, decodePairing, pair, pairCommand, type Pairing } from "./session";
-export type { RequestRef, ThreadRow, ThreadSection, ThreadStatus } from "./threads";
+export { rowsInSections, type RequestRef, type ThreadRow, type ThreadSection, type ThreadStatus } from "./threads";

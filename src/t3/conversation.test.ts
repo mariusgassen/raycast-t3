@@ -6,6 +6,7 @@ import {
   turnsOf,
   withOlder,
   type Conversation,
+  type StepVisibility,
 } from "./conversation";
 
 const event = (type: string, payload: object, sequence = 11) => ({ kind: "event", sequence, event: { type, payload } });
@@ -133,6 +134,72 @@ describe("turnsOf", () => {
   it("reads nothing from damaged data", () => {
     expect(turnsOf(readConversation(null))).toEqual([]);
     expect(turnsOf(read({ messages: "x", turnItems: [null, 1, { id: "new", type: "new_kind" }] }))).toEqual([]);
+  });
+});
+
+describe("turnsOf with hidden steps", () => {
+  const step = (id: string, fields: object = {}) => ({
+    id,
+    type: "command_execution",
+    input: id,
+    runId: "run-1",
+    status: "completed",
+    ...fields,
+  });
+  const shown = (visibility: StepVisibility, runStatus: string, ...turnItems: object[]) =>
+    turnsOf(read({ runs: [{ id: "run-1", status: runStatus }], turnItems }), visibility).map(({ entries }) =>
+      entries.map(({ id }) => id),
+    );
+
+  it("hides only what succeeded, and keeps what T3 always shows", () => {
+    const items = [
+      mine,
+      step("ok", { exitCode: 0, outputIndicatesFailure: true }),
+      step("exit", { exitCode: 1 }),
+      step("output", { outputIndicatesFailure: true }),
+      step("runs", { status: "running" }),
+      step("failed", { type: "dynamic_tool", status: "failed" }),
+      step("stopped", { type: "file_change", status: "interrupted" }),
+      step("found", { type: "file_search" }),
+      step("new", { status: "something_new" }),
+      step("unknown", { status: undefined }),
+      step("thought", { type: "reasoning" }),
+      { id: "error", type: "error", runId: "run-1" },
+      said("a", "Done"),
+    ];
+    const kept = ["exit", "output", "runs", "failed", "stopped", "new", "unknown", "thought", "error", "item-a"];
+    expect(shown("hideSuccessful", "completed", ...items)).toEqual([kept]);
+    expect(shown("hideAll", "completed", ...items)).toEqual([["thought", "error", "item-a"]]);
+    expect(shown("showAll", "completed", ...items)[0]).toHaveLength(12);
+  });
+
+  it("leaves only the final answer, once the run has ended", () => {
+    const items = [
+      mine,
+      said("note", "Let me look"),
+      step("c"),
+      said("answer", "Fixed"),
+      { ...said("aside", "By the way"), delivery: "async" },
+      { id: "error", type: "error", runId: "run-1" },
+    ];
+    expect(shown("zen", "running", ...items)).toEqual([["error"]]);
+    expect(shown("zen", "completed", ...items)).toEqual([["item-answer", "error"]]);
+    const marked = { ...said("answer", "Fix"), phase: "final_answer" };
+    expect(shown("zen", "running", mine, said("note", "Let me look"), marked)).toEqual([["item-answer"]]);
+  });
+
+  it("does not take a note before a message that joined the run for an answer", () => {
+    const joined = { ...mine, id: "item-joined", messageId: "joined" };
+    expect(shown("zen", "completed", mine, said("note", "Looking"), joined, said("answer", "Fixed"))).toEqual([
+      [],
+      ["item-answer"],
+    ]);
+  });
+
+  it("drops a turn without a message when nothing is left, but not while it runs", () => {
+    expect(shown("hideAll", "completed", step("c"))).toEqual([]);
+    expect(shown("hideAll", "running", step("c"))).toEqual([[]]);
+    expect(shown("hideAll", "completed", mine, step("c"))).toEqual([[]]);
   });
 });
 

@@ -16,9 +16,8 @@ import { useState, useSyncExternalStore } from "react";
 import { loadPairing, removePairing, useClient } from "./connection";
 import { PairForm } from "./pair";
 import { STATUS_TAGS } from "./status";
-import type { Pairing, T3Client, ThreadRow, ThreadSection } from "./t3";
-import { OpenThreadActions } from "./t3-app";
-import { ConversationAction, RequestActions, SettleAction } from "./thread-actions";
+import { rowsInSections, type Pairing, type T3Client, type ThreadRow, type ThreadSection } from "./t3";
+import { OpenActions, RequestActions, SettleAction } from "./thread-actions";
 import { timeText } from "./text";
 
 const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
@@ -100,7 +99,15 @@ function ThreadList({
   onChangeServer,
   onDisconnect,
 }: ConnectionProps & { client: T3Client }) {
-  const { phase, rows, hasLoaded, hasOlderSettled, error } = useSyncExternalStore(client.subscribe, client.getState);
+  const {
+    phase,
+    rows: allRows,
+    hasLoaded,
+    hasOlderSettled,
+    error,
+  } = useSyncExternalStore(client.subscribe, client.getState);
+  const { showWorking, showSnoozed, showSettled } = getPreferenceValues<Preferences>();
+  const rows = rowsInSections(allRows, { working: showWorking, snoozed: showSnoozed, settled: showSettled });
   const isReconnecting = phase === "reconnecting";
   const hasRowsAboveActive = rows.some(({ section }) => section === "needs-you" || section === "pinned");
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
@@ -167,7 +174,7 @@ function ThreadList({
             .map((row) => (
               <ThreadItem key={row.id} row={row} client={client} pairing={pairing} serverActions={serverActions} />
             ))}
-          {id === "settled" && hasOlderSettled && (
+          {id === "settled" && showSettled && hasOlderSettled && (
             <List.Item
               id="load-older"
               title="Load Older Threads"
@@ -204,7 +211,12 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
       accessories={[
         ...(tag ? [{ tag }] : []),
         ...(row.snoozedUntil
-          ? [{ icon: Icon.Clock, text: `until ${timeText(row.snoozedUntil)}` }]
+          ? [
+              {
+                icon: Icon.Clock,
+                text: `until ${timeText(row.snoozedUntil, getPreferenceValues<Preferences>().timestampFormat)}`,
+              },
+            ]
           : row.activeAt
             ? [{ date: new Date(row.activeAt) }]
             : []),
@@ -212,8 +224,7 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
       actions={
         <ActionPanel>
           <RequestActions client={client} row={row} pairing={pairing} />
-          <ConversationAction client={client} row={row} pairing={pairing} />
-          <OpenThreadActions pairing={pairing} threadId={row.id} />
+          <OpenActions client={client} row={row} pairing={pairing} />
           <SettleAction client={client} row={row} pairing={pairing} />
           {serverActions}
         </ActionPanel>

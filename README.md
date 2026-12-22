@@ -38,10 +38,24 @@ The list has T3 Code's sections: pinned, active, working, snoozed and settled. T
 - `↵` on a thread marked **Input** shows the agent's questions. `⌘↵` sends your answers.
 - `↵` on any other thread opens the conversation, newest first. `⌘R` does so everywhere. Each entry shows your message as a quote and the agent's formatted response below it, as it is written.
 - Type in the search field and press `↵` to send. `⌘R` opens a larger field for several lines. If the agent is working, the message joins the running turn, and "Send After This Turn" waits instead. While the thread waits for an approval or an answer, the message always waits and the request stays open.
-- "Show responses in their own rows" in the extension settings gives messages and responses separate rows. "Open Settings" in the thread list leads there.
 - `⌘Y` shows an entry in full width, `⌘L` loads older messages, and `⌘B` opens the thread in the browser.
 - Links are shown with their address but cannot be clicked, and images are not loaded.
 - If sending fails, your text is kept.
+
+## Settings
+
+"Open Settings" in the thread list leads here. The first choice is the default.
+
+| Setting                | Choices                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversation           | Messages and responses share a row, or each has its own                                                                                            |
+| Steps                  | Show all, hide successful, hide all, or only final answers. While the agent works, the last one mostly shows the status. Errors always show        |
+| Messages While Working | `↵` joins the running turn, or waits in the queue. `⌘⇧↵` does the other. While the thread waits for you, messages always wait                      |
+| ↵ on a Thread          | Opens the conversation, the browser or the desktop app. Approvals and questions still open first                                                   |
+| Time Format            | System, 12-hour or 24-hour                                                                                                                         |
+| Sections               | Working, Snoozed and Settled. Without Working, those threads stand under Active. The others are hidden, also from the search, unless they need you |
+
+The settings apply to this extension only. T3 Code keeps its own.
 
 T3 Code requires each message to name one of its own sources and has none for other clients. Messages from this extension are stored as `web`.
 

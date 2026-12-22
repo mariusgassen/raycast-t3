@@ -43,6 +43,119 @@
       "type": "checkbox",
       "required": false,
       "default": false
+    },
+    {
+      "name": "toolCallVisibility",
+      "title": "Steps",
+      "description": "The commands, edits, searches and tools an agent runs. Hide successful keeps failures. Errors always show.",
+      "type": "dropdown",
+      "required": false,
+      "default": "showAll",
+      "data": [
+        {
+          "title": "Show all",
+          "value": "showAll"
+        },
+        {
+          "title": "Hide successful",
+          "value": "hideSuccessful"
+        },
+        {
+          "title": "Hide all",
+          "value": "hideAll"
+        },
+        {
+          "title": "Only final answers",
+          "value": "zen"
+        }
+      ]
+    },
+    {
+      "name": "followUpBehavior",
+      "title": "Messages While Working",
+      "description": "What ↵ does while the agent works. ⌘⇧↵ does the other. During an approval or a question, messages always wait.",
+      "type": "dropdown",
+      "required": false,
+      "default": "steer",
+      "data": [
+        {
+          "title": "Join the turn",
+          "value": "steer"
+        },
+        {
+          "title": "Wait in the queue",
+          "value": "queue"
+        }
+      ]
+    },
+    {
+      "name": "threadOpenTarget",
+      "title": "↵ on a Thread",
+      "description": "Approvals and questions still open first.",
+      "type": "dropdown",
+      "required": false,
+      "default": "conversation",
+      "data": [
+        {
+          "title": "Open conversation",
+          "value": "conversation"
+        },
+        {
+          "title": "Open in browser",
+          "value": "browser"
+        },
+        {
+          "title": "Open in desktop app",
+          "value": "desktop"
+        }
+      ]
+    },
+    {
+      "name": "timestampFormat",
+      "title": "Time Format",
+      "description": "System follows your Mac.",
+      "type": "dropdown",
+      "required": false,
+      "default": "locale",
+      "data": [
+        {
+          "title": "System",
+          "value": "locale"
+        },
+        {
+          "title": "12-hour",
+          "value": "12-hour"
+        },
+        {
+          "title": "24-hour",
+          "value": "24-hour"
+        }
+      ]
+    },
+    {
+      "name": "showWorking",
+      "title": "Sections",
+      "label": "Working",
+      "description": "Otherwise working threads stand under Active.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "showSnoozed",
+      "label": "Snoozed",
+      "description": "Otherwise snoozed threads are hidden, also from the search.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "showSettled",
+      "label": "Settled",
+      "description": "Otherwise settled threads are hidden, also from the search.",
+      "type": "checkbox",
+      "required": false,
+      "default": true
     }
   ],
   "dependencies": {

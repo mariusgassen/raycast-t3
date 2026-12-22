@@ -14,8 +14,10 @@ import {
 } from "@raycast/api";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { formatted, plain } from "./markdown";
-import { isWaiting, ReplyForm, useReply } from "./reply";
+import { ReplyForm, SECOND_SEND_SHORTCUT, SEND, useReply } from "./reply";
 import {
+  mustWait,
+  replyModes,
   toT3Error,
   turnsOf,
   visibleText,
@@ -95,6 +97,9 @@ export function ConversationView({ threadId, ...props }: Props) {
   const [older, setOlder] = useState<{ readonly start: string; readonly page: Conversation }>();
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
 
+  const { separateResponses, toolCallVisibility, followUpBehavior, timestampFormat } =
+    getPreferenceValues<Preferences>();
+
   // After a long break the loaded part starts elsewhere, and older pages would leave a gap.
   const all = useMemo(
     () =>
@@ -103,7 +108,7 @@ export function ConversationView({ threadId, ...props }: Props) {
         : conversation,
     [conversation, older],
   );
-  const turns = useMemo(() => (all ? turnsOf(all) : []), [all]);
+  const turns = useMemo(() => (all ? turnsOf(all, toolCallVisibility) : []), [all, toolCallVisibility]);
   const queued = turns.filter(({ status }) => status === "queued");
   const started = turns.filter(({ status }) => status !== "queued").reverse();
   const [latest] = started;
@@ -111,9 +116,8 @@ export function ConversationView({ threadId, ...props }: Props) {
   const isInLatestRound = (turn: Turn) => turn === latest || (!!turn.runId && turn.runId === latest?.runId);
   const latestRound = started.filter(isInLatestRound);
   const earlier = started.filter((turn) => !isInLatestRound(turn));
-  const { separateResponses } = getPreferenceValues<Preferences>();
   const canWrite = threadId === row.id;
-  const mustWait = isWaiting(row);
+  const isWaiting = mustWait(row);
 
   async function loadOlder() {
     const start = conversation?.olderCursor;
@@ -138,18 +142,16 @@ export function ConversationView({ threadId, ...props }: Props) {
     <ActionPanel>
       {canWrite && text.trim() && (
         <>
-          <Action
-            title={mustWait ? "Send After This Turn" : "Send"}
-            icon={Icon.Airplane}
-            onAction={() => send(mustWait ? "queue" : "auto")}
-          />
-          {!mustWait && row.isRunning && (
-            <Action
-              title="Send After This Turn"
-              icon={Icon.Clock}
-              shortcut={{ modifiers: ["cmd", "shift"], key: "return" }}
-              onAction={() => send("queue")}
-            />
+          {replyModes(row, followUpBehavior).map(
+            (mode, index) =>
+              mode && (
+                <Action
+                  key={mode}
+                  {...SEND[mode]}
+                  shortcut={index > 0 ? SECOND_SEND_SHORTCUT : undefined}
+                  onAction={() => send(mode)}
+                />
+              ),
           )}
         </>
       )}
@@ -203,7 +205,7 @@ export function ConversationView({ threadId, ...props }: Props) {
             ? { source: icon as Icon, tintColor: latest.status === "done" ? Color.Green : Color.Blue }
             : icon
         }
-        accessories={activeAt ? [{ date: new Date(activeAt), tooltip: timeText(activeAt) }] : []}
+        accessories={activeAt ? [{ date: new Date(activeAt), tooltip: timeText(activeAt, timestampFormat) }] : []}
         detail={<List.Item.Detail markdown={markdownOf(turn, part, part ? Infinity : MAX_QUOTE_LENGTH)} />}
         actions={actionsFor(
           <Action.Push
@@ -251,7 +253,7 @@ export function ConversationView({ threadId, ...props }: Props) {
         description={error}
         actions={actionsFor()}
       />
-      {mustWait && turns.length > 0 && (
+      {isWaiting && turns.length > 0 && (
         <List.Item
           id="request"
           title={row.approval ? "Approval needed" : "The agent has a question"}
@@ -289,7 +291,7 @@ interface FullWidthProps {
 
 function FullWidth({ client, threadId, title, turn, part, isLatest }: FullWidthProps) {
   const { conversation } = useConversation(client, threadId);
-  const turns = conversation ? turnsOf(conversation) : [];
+  const turns = conversation ? turnsOf(conversation, getPreferenceValues<Preferences>().toolCallVisibility) : [];
   const current =
     (isLatest ? turns.findLast(({ status }) => status !== "queued") : turns.find(({ id }) => id === turn.id)) ?? turn;
   return (
@@ -310,6 +312,7 @@ const firstLine = (text: string) =>
 
 /** The user's words as a quote, then the agent's below a line. Raycast has no way to place text left or right. */
 function markdownOf({ message, status, entries, respondedAt }: Turn, part: Part, maxQuoteLength = Infinity): string {
+  const { timestampFormat } = getPreferenceValues<Preferences>();
   const parts: string[] = [];
   if (message && part !== "response") {
     const isCut = message.text.length > maxQuoteLength;
@@ -319,11 +322,15 @@ function markdownOf({ message, status, entries, respondedAt }: Turn, part: Part,
       .map((line) => `> ${line}`)
       .join("\n");
     const author = message.isByUser ? "You" : "Not from you (agent or T3 Code)";
-    const title = [author, message.sentAt && timeText(message.sentAt)].filter(Boolean).join(" · ");
+    const title = [author, message.sentAt && timeText(message.sentAt, timestampFormat)].filter(Boolean).join(" · ");
     parts.push([`### ${title}`, quote, isCut && "*Press ⌘Y for the whole message.*"].filter(Boolean).join("\n\n"));
   }
   if (part === "message") return parts.join(RULE);
-  const heading = ["Agent", respondedAt && timeText(respondedAt), status !== "done" && STATUS[status].title]
+  const heading = [
+    "Agent",
+    respondedAt && timeText(respondedAt, timestampFormat),
+    status !== "done" && STATUS[status].title,
+  ]
     .filter(Boolean)
     .join(" · ");
   parts.push([`### ${heading}`, responseOf(entries)].filter(Boolean).join("\n\n"));

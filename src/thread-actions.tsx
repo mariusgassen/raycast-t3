@@ -1,9 +1,10 @@
-import { Action, Icon, Keyboard, showToast, Toast } from "@raycast/api";
+import { Action, getPreferenceValues, Icon, Keyboard, showToast, Toast } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { ConversationView } from "./conversation";
 import { QuestionForm } from "./question";
 import { RequestDetail } from "./request";
 import type { Pairing, T3Client, ThreadRow } from "./t3";
+import { BrowserAction, DesktopAppAction } from "./t3-app";
 
 export interface ThreadProps {
   readonly client: T3Client;
@@ -40,6 +41,18 @@ export function ConversationAction(props: ThreadProps) {
       target={<ConversationView {...props} threadId={props.row.id} />}
     />
   );
+}
+
+/** Every way to open a thread. The one from the settings comes first, so that `↵` uses it. */
+export function OpenActions(props: ThreadProps) {
+  const { pairing, row } = props;
+  const { threadOpenTarget } = getPreferenceValues<Preferences>();
+  const conversation = <ConversationAction key="conversation" {...props} />;
+  const browser = <BrowserAction key="browser" pairing={pairing} threadId={row.id} />;
+  const desktop = <DesktopAppAction key="desktop" pairing={pairing} threadId={row.id} />;
+  if (threadOpenTarget === "browser") return [browser, conversation, desktop];
+  if (threadOpenTarget === "desktop") return [desktop, conversation, browser];
+  return [conversation, browser, desktop];
 }
 
 /** Settling can be undone, so it asks nothing. */

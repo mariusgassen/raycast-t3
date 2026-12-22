@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { outcomeOf, prepareReply, T3Client, type ClientState } from "./client";
+import { outcomeOf, prepareReply, T3Client, type ClientState, replyModes } from "./client";
 import { openRpc } from "./rpc";
 import { createSocketUrl, decodePairing, pair, pairCommand, type Pairing } from "./session";
 import { startFakeServer, type FakeServer } from "./testing/fake-server";
@@ -639,5 +639,23 @@ describe("outcomeOf", () => {
     [null, undefined],
   ])("reads %j", (item, outcome) => {
     expect(outcomeOf(item, "r", 7)).toEqual(outcome);
+  });
+});
+
+describe("replyModes", () => {
+  const request = { threadId: "t", threadTitle: "T", requestId: "r" };
+  const row = { approval: undefined, question: undefined, isRunning: true };
+
+  it("puts the way from the settings first while the agent works", () => {
+    expect(replyModes(row, "steer")).toEqual(["auto", "queue"]);
+    expect(replyModes(row, "queue")).toEqual(["queue", "auto"]);
+    expect(replyModes({ ...row, isRunning: false }, "queue")).toEqual(["auto"]);
+  });
+
+  it("only waits while a request is open", () => {
+    for (const behavior of ["steer", "queue"] as const) {
+      expect(replyModes({ ...row, approval: request }, behavior)).toEqual(["queue"]);
+      expect(replyModes({ ...row, question: request, isRunning: false }, behavior)).toEqual(["queue"]);
+    }
   });
 });
