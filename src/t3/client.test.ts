@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { outcomeOf, T3Client, type ClientState } from "./client";
 import { openRpc } from "./rpc";
-import { createSocketUrl, decodePairing, pair, type Pairing } from "./session";
+import { createSocketUrl, decodePairing, pair, pairCommand, type Pairing } from "./session";
 import { startFakeServer, type FakeServer } from "./testing/fake-server";
 
 const REF = { threadId: "t", threadTitle: "Thread", requestId: "r" };
@@ -91,6 +91,20 @@ describe("pairing", () => {
 
   it("refuses damaged stored pairings", () => {
     for (const value of [null, "x", {}, { environmentId: "e", key: {} }]) expect(decodePairing(value)).toBeUndefined();
+  });
+});
+
+describe("pairCommand", () => {
+  const rights = '--scope orchestration:read --scope orchestration:operate --label "Raycast (unofficial)"';
+
+  it("puts a known address into the link", () => {
+    expect(pairCommand("t3.example.com")).toBe(
+      `t3 auth pairing create --base-url "https://t3.example.com" --ttl 5m ${rights}`,
+    );
+  });
+
+  it.each(["", "http://t3.example.com", "$(id).example.com", 'a";id;"'])("ignores %j", (address) => {
+    expect(pairCommand(address)).toBe(`t3 pair ${rights}`);
   });
 });
 

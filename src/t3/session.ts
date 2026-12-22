@@ -1,4 +1,4 @@
-import { transportOf, type PairingTarget } from "./address";
+import { normalizeOrigin, transportOf, type PairingTarget } from "./address";
 import { T3Error } from "./errors";
 import { asNumber, asRecord, asString, type JsonRecord } from "./json";
 import { createProof, createProofKey, type ProofKey } from "./proof";
@@ -13,8 +13,22 @@ const BOOTSTRAP_TOKEN = "urn:t3:params:oauth:token-type:environment-bootstrap";
 const ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token";
 
 export const CLIENT_LABEL = "Raycast (unofficial)";
-/** Creates a code with only the rights this client uses. */
-export const PAIR_COMMAND = `t3 pair --scope ${READ_SCOPE} --scope ${OPERATE_SCOPE} --label "${CLIENT_LABEL}"`;
+
+/**
+ * The command that creates a code with only the rights this client uses. `t3 pair` prints a link to
+ * the address it finds in its own network, so a known address is passed on with T3's longer command.
+ */
+export function pairCommand(address: string): string {
+  let command = "t3 pair";
+  try {
+    const origin = normalizeOrigin(address);
+    // Whatever a shell could interpret stays out.
+    if (/^[\w.:/[\]-]+$/.test(origin)) command = `t3 auth pairing create --base-url "${origin}" --ttl 5m`;
+  } catch {
+    // No usable address yet.
+  }
+  return `${command} --scope ${READ_SCOPE} --scope ${OPERATE_SCOPE} --label "${CLIENT_LABEL}"`;
+}
 
 /** Access to one server. Token and key together are a secret that can act as the user there. */
 export interface Pairing {

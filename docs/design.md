@@ -84,21 +84,21 @@ T3 can add "Answer delivery not confirmed" after step 2. That is shown as a fail
 
 ## Error states
 
-| State                                 | Shown as                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| Not paired                            | The Connect to Server form, with the `t3 pair` command to run on the server |
-| Address cannot be reached             | Which host failed, with Retry and Change Server. Retries while visible      |
-| Not a T3 Code server, or it redirects | Says so. No code is sent. A paired server is tried again                    |
-| Code wrong, used or expired           | Create a new code. Codes last 5 minutes by default and work once            |
-| Code lacks `orchestration:operate`    | The list works, but this connection cannot respond to approvals             |
-| Environment ID differs                | A different server answers at this address. Nothing is sent                 |
-| 401                                   | One renewal, then "Pair again"                                              |
-| Clock differs by over 5 minutes       | Check this Mac's clock, because key proofs are timed                        |
-| Protocol is not 2                     | This version is not supported, naming both versions                         |
-| Socket is refused                     | Says that a proxy may not support WebSockets. Retries while visible         |
-| Socket drops                          | The list stays, marked as reconnecting, with answers disabled               |
-| Request resolved, expired, cancelled  | Says which, then refreshes                                                  |
-| Connection lost while answering       | "Unknown". Reads the request again and never resends by itself              |
+| State                                 | Shown as                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| Not paired                            | The Connect to Server form, with a command to copy and run on the server |
+| Address cannot be reached             | Which host failed, with Retry and Change Server. Retries while visible   |
+| Not a T3 Code server, or it redirects | Says so. No code is sent. A paired server is tried again                 |
+| Code wrong, used or expired           | Create a new code. Codes last 5 minutes by default and work once         |
+| Code lacks `orchestration:operate`    | The list works, but this connection cannot respond to approvals          |
+| Environment ID differs                | A different server answers at this address. Nothing is sent              |
+| 401                                   | One renewal, then "Pair again"                                           |
+| Clock differs by over 5 minutes       | Check this Mac's clock, because key proofs are timed                     |
+| Protocol is not 2                     | This version is not supported, naming both versions                      |
+| Socket is refused                     | Says that a proxy may not support WebSockets. Retries while visible      |
+| Socket drops                          | The list stays, marked as reconnecting, with answers disabled            |
+| Request resolved, expired, cancelled  | Says which, then refreshes                                               |
+| Connection lost while answering       | "Unknown". Reads the request again and never resends by itself           |
 
 ## Tests
 

@@ -1,8 +1,19 @@
-import { Action, ActionPanel, Alert, confirmAlert, Form, Icon, Keyboard, showToast, Toast } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  Alert,
+  Clipboard,
+  confirmAlert,
+  Form,
+  Icon,
+  Keyboard,
+  showToast,
+  Toast,
+} from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { useEffect, useRef, useState } from "react";
 import { markConfiguredCodeUsed, savePairing } from "./connection";
-import { pair, PAIR_COMMAND, parsePairingInput, readPastedLink, T3Error, transportOf, type Pairing } from "./t3";
+import { pair, pairCommand, parsePairingInput, readPastedLink, T3Error, transportOf, type Pairing } from "./t3";
 
 interface Props {
   readonly address: string;
@@ -63,11 +74,18 @@ export function PairForm({ address: initialAddress, configuredCode, onPaired }: 
     // Runs once, with the values the form starts with.
   }, []);
 
+  // Raycast's own copy action would close the window, and with it this form.
+  async function copy() {
+    await Clipboard.copy(pairCommand(address));
+    await showToast({ style: Toast.Style.Success, title: "Command copied", message: "Run it on your server" });
+  }
+
   const copyCommand = (
-    <Action.CopyToClipboard
+    <Action
       title="Copy Pairing Command"
-      content={PAIR_COMMAND}
+      icon={Icon.Clipboard}
       shortcut={Keyboard.Shortcut.Common.Copy}
+      onAction={copy}
     />
   );
   // Until there is a code to submit, the command is what the user needs.
@@ -85,27 +103,24 @@ export function PairForm({ address: initialAddress, configuredCode, onPaired }: 
         </ActionPanel>
       }
     >
-      <Form.Description
-        title="Connect to Server"
-        text={`Run this command where your T3 Code server runs. Press ⌘⇧C to copy it.\n\n${PAIR_COMMAND}\n\nThen paste the link it prints. The code works once, for 5 minutes.`}
-      />
       <Form.TextField
         id="address"
         autoFocus
         title="Address or Link"
-        placeholder="t3.example.com or the pairing link"
-        info="In a container or behind a proxy, the printed link can name an internal address. Then enter the address you open T3 Code with, and the token as the code."
+        placeholder="t3.example.com"
+        info="The address you open T3 Code with. You can also paste a pairing link here."
         value={address}
         onChange={(next) => change(address, next, setAddress)}
       />
+      <Form.Description title="Get a Code" text="Copy the command with ⌘⇧C and run it on your server." />
       <Form.PasswordField
         id="code"
         title="Pairing Code"
-        info="Filled in when you paste a pairing link."
+        placeholder="Paste the link or code"
+        info="Lets Raycast read your threads and answer approvals as you. You can revoke it in T3 Code under Settings, Sharing & access."
         value={code}
         onChange={(next) => change(code, next, setCode)}
       />
-      <Form.Description text="This lets Raycast read your threads and answer approvals as you. You can revoke it in T3 Code under Settings, Sharing & access." />
     </Form>
   );
 }
