@@ -25,7 +25,15 @@ Run this where your T3 Code server runs:
 t3 pair --scope orchestration:read --scope orchestration:operate --label "Raycast (unofficial)"
 ```
 
-Open **Inbox** in Raycast and enter the server's address and the code, or paste the pairing link. The code works once, for 5 minutes. A T3 Connect hostname works too. For a server on this Mac, enter `localhost:3773`.
+Open **Inbox** in Raycast and enter the server's address and the code, or paste the pairing link. The code works once, for 5 minutes. A T3 Connect hostname works too.
+
+In a container or behind a reverse proxy, `t3 pair` prints an internal address, because it only knows the server's own network. Enter the address you open T3 Code with and the printed token instead, or create a link with the right address:
+
+```sh
+t3 auth pairing create --base-url https://t3.example.com --scope orchestration:read --scope orchestration:operate --ttl 5m --label "Raycast (unofficial)"
+```
+
+For a server on this Mac, enter `localhost:3773`.
 
 The pairing lets the extension read your threads and answer approvals **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
 

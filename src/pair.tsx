@@ -65,6 +65,7 @@ export function PairForm({ origin, onPaired }: Props) {
         autoFocus
         title="Address or Link"
         placeholder="t3.example.com or the pairing link"
+        info="In a container or behind a proxy, the printed link can name an internal address. Then enter the address you open T3 Code with, and the token as the code."
         defaultValue={origin}
       />
       <Form.PasswordField id="code" title="Pairing Code" info="Leave this empty if you entered a pairing link." />
