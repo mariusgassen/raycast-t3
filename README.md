@@ -2,7 +2,7 @@
 
 Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Code](https://github.com/pingdotgg/t3code) threads. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-**Status:** early. The thread list, approvals, questions and replies are built and tested against a simulated server. Approving, answering and replying have not been tried in Raycast on a real thread yet.
+**Status:** early. The thread list, approvals, questions and replies are built and tested against a simulated server. Replying has been tried in Raycast on a real thread, approving has not.
 
 ## Commands
 
@@ -28,6 +28,10 @@ A code from `t3 pair` works as well.
 You can set the address in the extension settings, so that it is already filled in.
 
 The pairing lets the extension read your threads, answer requests and send messages **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
+
+## Threads
+
+The list has T3 Code's sections: pinned, active, working, snoozed and settled. Threads that need you stand on top. `⌘S` settles a thread or takes it back, and "Load Older Threads" at the end shows more settled ones.
 
 ## Answer and reply
 

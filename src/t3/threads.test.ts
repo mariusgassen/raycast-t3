@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyShellItem, EMPTY_THREAD_LIST, threadRows, type ThreadList } from "./threads";
+import { applyShellItem, EMPTY_THREAD_LIST, threadRows, withOlderSettled, type ThreadList } from "./threads";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString();
 const NOW = Date.parse(at(59));
@@ -79,7 +79,7 @@ describe("threadRows", () => {
     });
   });
 
-  it("hides snoozed and archived threads unless they ask for approval, and puts settled ones last", () => {
+  it("puts snoozed threads after the others and settled ones last, and hides archived ones", () => {
     const snoozed = { snoozedAt: at(5), snoozedUntil: at(120) };
     const list = listOf(
       thread("settled-first", { settledOverride: "settled", settledAt: at(8), latestRunCompletedAt: at(7) }),
@@ -96,9 +96,67 @@ describe("threadRows", () => {
       ["woken-question", "needs-you"],
       ["settled-approval", "needs-you"],
       ["snooze-over", "active"],
+      ["snoozed-question", "snoozed"],
+      ["settled-snoozed", "snoozed"],
+      ["snoozed", "snoozed"],
       ["settled-last", "settled"],
       ["settled-first", "settled"],
     ]);
+  });
+
+  it("lists pinned threads in T3's order, also while they work, and snoozed ones by when they return", () => {
+    const pinned = { pinnedAt: at(1) };
+    const list = listOf(
+      thread("active"),
+      thread("new-pin", { ...pinned, createdAt: at(3) }),
+      thread("newer-pin", { ...pinned, createdAt: at(4), status: "running", activityRunStatus: "running" }),
+      thread("second", { ...pinned, pinOrderKey: "b", createdAt: at(9) }),
+      thread("first", { ...pinned, pinOrderKey: "a", createdAt: at(1) }),
+      thread("asks", { ...pinned, ...asking("command") }),
+      thread("later", { snoozedAt: at(5), snoozedUntil: at(200), latestRunRequestedAt: at(50) }),
+      thread("sooner", { ...pinned, snoozedAt: at(5), snoozedUntil: at(100) }),
+    );
+    expect(threadRows(list, NOW).map(({ id, section }) => [id, section])).toEqual([
+      ["asks", "needs-you"],
+      ["first", "pinned"],
+      ["second", "pinned"],
+      ["newer-pin", "pinned"],
+      ["new-pin", "pinned"],
+      ["active", "active"],
+      ["sooner", "snoozed"],
+      ["later", "snoozed"],
+    ]);
+  });
+
+  it("offers to settle only what neither runs nor asks", () => {
+    const list = listOf(
+      thread("ready"),
+      thread("asks", asking("user_input")),
+      thread("runs", { status: "running", activityRunStatus: "running" }),
+      thread("background", { pendingBackgroundTasks: [{}] }),
+      thread("settled", { settledOverride: "settled" }),
+    );
+    expect(
+      threadRows(list, NOW)
+        .filter(({ canSettle }) => canSettle)
+        .map(({ id }) => id),
+    ).toEqual(["ready"]);
+  });
+
+  it("adds older settled threads page by page, without replacing newer news", () => {
+    const settled = (id: string, minute: number) =>
+      thread(id, { settledOverride: "settled", settledAt: at(minute), title: `Page ${id}` });
+    const snapshot = (count: number) =>
+      applyShellItem(EMPTY_THREAD_LIST, {
+        kind: "snapshot",
+        snapshot: { threads: [thread("a")], olderSettled: { before: at(9), counts: [{ projectId: "p", count }] } },
+      });
+    expect(snapshot(0).olderSettled).toBeUndefined();
+    const first = withOlderSettled(snapshot(3), { threads: [settled("a", 8), settled("b", 7)] }, 2);
+    expect(first.olderSettled).toEqual({ settledAt: at(7), threadId: "b" });
+    expect(threadRows(first, NOW).map(({ title }) => title)).toEqual(["Thread a", "Page b"]);
+    expect(withOlderSettled(first, { threads: [settled("c", 6)] }, 2).olderSettled).toBeUndefined();
+    expect(withOlderSettled(first, "damaged", 2).threads.size).toBe(2);
   });
 
   it("shows a subagent's approval on the thread that started it, through every level", () => {

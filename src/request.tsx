@@ -14,6 +14,7 @@ import {
   type ThreadRow,
 } from "./t3";
 import { OpenThreadActions } from "./t3-app";
+import { shortTitle } from "./text";
 
 /** Keeps a double press in the list from approving something nobody has seen. */
 const ARM_DELAY_MS = 700;
@@ -110,7 +111,7 @@ export function RequestDetail({ client, request, row, pairing }: Props) {
 
   return (
     <Detail
-      navigationTitle={row.title}
+      navigationTitle={shortTitle(row.title)}
       isLoading={(!approval && !loadError) || (answer !== undefined && answer.phase !== "done")}
       markdown={[
         approval ? describe(approval, answer, client.canRespond) : loadError && `# Could not load this request`,

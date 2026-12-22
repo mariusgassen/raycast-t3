@@ -1,4 +1,5 @@
-import { Action, Icon, Keyboard } from "@raycast/api";
+import { Action, Icon, Keyboard, showToast, Toast } from "@raycast/api";
+import { showFailureToast } from "@raycast/utils";
 import { ConversationView } from "./conversation";
 import { QuestionForm } from "./question";
 import { RequestDetail } from "./request";
@@ -37,6 +38,30 @@ export function ConversationAction(props: ThreadProps) {
       icon={Icon.SpeechBubble}
       shortcut={Keyboard.Shortcut.Common.Refresh}
       target={<ConversationView {...props} threadId={props.row.id} />}
+    />
+  );
+}
+
+/** Settling can be undone, so it asks nothing. */
+export function SettleAction({ client, row }: ThreadProps) {
+  const isSettled = row.section === "settled";
+  if (!isSettled && !row.canSettle) return null;
+
+  async function change() {
+    try {
+      await client.setSettled(row.id, !isSettled);
+      await showToast({ style: Toast.Style.Success, title: isSettled ? "Thread unsettled" : "Thread settled" });
+    } catch (cause) {
+      await showFailureToast(cause, { title: isSettled ? "Could not unsettle" : "Could not settle" });
+    }
+  }
+
+  return (
+    <Action
+      title={isSettled ? "Unsettle Thread" : "Settle Thread"}
+      icon={isSettled ? Icon.ArrowCounterClockwise : Icon.CheckCircle}
+      shortcut={Keyboard.Shortcut.Common.Save}
+      onAction={change}
     />
   );
 }

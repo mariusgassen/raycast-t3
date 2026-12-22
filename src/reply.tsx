@@ -116,7 +116,7 @@ export function ReplyForm({ start, onSent, ...props }: ReplyFormProps) {
   }
 
   const mustWait = isWaiting(row);
-  const isRunning = row.section === "working";
+  const isRunning = row.isRunning;
   const notes = [
     phase !== "live" && "Not connected to T3 Code. You can send once the connection is back.",
     !client.canRespond && "This connection cannot send messages. Pair again with the command shown there.",
@@ -127,7 +127,7 @@ export function ReplyForm({ start, onSent, ...props }: ReplyFormProps) {
 
   return (
     <Form
-      navigationTitle={`Reply to ${row.title}`}
+      navigationTitle="Write Message"
       isLoading={isSending || phase !== "live"}
       actions={
         <ActionPanel>

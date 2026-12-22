@@ -514,6 +514,45 @@ describe("send", () => {
   });
 });
 
+describe("settled threads", () => {
+  const settled = (id: string) => thread({ id, settledOverride: "settled", settledAt: "2026-01-01T00:00:00.000Z" });
+
+  it("loads those the server left out", async () => {
+    server.onRequest = ({ tag, chunk, succeed }) => {
+      if (tag === "orchestration.getOlderSettledThreads") return succeed({ threads: [settled("old")] });
+      const olderSettled = { before: "2026-01-02T00:00:00.000Z", counts: [{ projectId: "p", count: 1 }] };
+      chunk({ kind: "snapshot", snapshot: { threads: [thread()], projects: [], olderSettled } });
+    };
+    const target = await live();
+    expect(target.getState().hasOlderSettled).toBe(true);
+    await target.loadOlderSettled();
+    expect(server.rpcRequests.at(-1)?.payload).toEqual({
+      before: { settledAt: "2026-01-02T00:00:00.000Z" },
+      limit: 25,
+    });
+    expect(target.getState()).toMatchObject({ hasOlderSettled: false, rows: [{ id: "t" }, { id: "old" }] });
+  });
+
+  it("settles and unsettles", async () => {
+    server.onRequest = ({ tag, chunk, succeed }) =>
+      tag === "orchestration.dispatchCommand" ? succeed({ sequence: 1 }) : chunk(snapshotOf(thread()));
+    const target = await live();
+    await target.setSettled("t", true);
+    await target.setSettled("t", false);
+    expect(answered().map(({ payload }) => payload)).toMatchObject([
+      { type: "thread.settle", threadId: "t" },
+      { type: "thread.unsettle", threadId: "t", reason: "user" },
+    ]);
+  });
+
+  it("changes nothing with a read-only pairing", async () => {
+    server.scope = "orchestration:read";
+    const target = await live();
+    await expect(target.setSettled("t", true)).rejects.toMatchObject({ code: "missing-scope" });
+    expect(answered()).toHaveLength(0);
+  });
+});
+
 describe("follow", () => {
   it("loads older history from T3 Code's cursor", async () => {
     const target = await live();
