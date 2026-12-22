@@ -1,4 +1,4 @@
-# Threads for T3 Code
+# T3 Threads
 
 Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Code](https://github.com/pingdotgg/t3code) threads. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
