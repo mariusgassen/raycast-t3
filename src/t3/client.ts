@@ -54,6 +54,7 @@ export class T3Client {
   private rpc: RpcConnection | undefined;
   private renewal: Promise<void> | undefined;
   private isStopped = false;
+  private signAsHttp = false;
   private wake = () => {};
   private readonly answering = new Set<string>();
   private readonly listeners = new Set<() => void>();
@@ -145,11 +146,22 @@ export class T3Client {
     }
   }
 
+  private async openSocket(): Promise<RpcConnection> {
+    const open = async () => openRpc(await this.withToken(() => createSocketUrl(this.pairing, this.signAsHttp)));
+    try {
+      return await open();
+    } catch (error) {
+      const isHttps = this.pairing.origin.startsWith("https:");
+      if (this.isStopped || !isHttps || toT3Error(error).code !== "socket-refused") throw error;
+      // The refusal does not say why, so this tries the other address a proxy can make the server see.
+      this.signAsHttp = !this.signAsHttp;
+      return open();
+    }
+  }
+
   private async connectOnce(onLive: () => void) {
     const { capabilities } = await this.verifyServer();
-    const url = await this.withToken(() => createSocketUrl(this.pairing));
-    if (this.isStopped) return;
-    const rpc = await openRpc(url);
+    const rpc = await this.openSocket();
     if (this.isStopped) return rpc.close();
     this.rpc = rpc;
 

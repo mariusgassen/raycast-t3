@@ -53,7 +53,12 @@ export function openRpc(url: string): Promise<RpcConnection> {
       clearTimeout(openTimer);
       clearInterval(ping);
       const lost = new T3Error("disconnected", "The connection to T3 Code was lost.");
-      rejectOpen(lost);
+      rejectOpen(
+        new T3Error(
+          "socket-refused",
+          "T3 Code answers, but refuses the live connection. A proxy in front of it may not support WebSockets.",
+        ),
+      );
       for (const entry of [...pending.values()]) entry.reject(lost);
       pending.clear();
       markClosed();

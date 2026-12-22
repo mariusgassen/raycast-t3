@@ -9,6 +9,7 @@ export type T3ErrorCode =
   | "unauthorized"
   | "clock-skew"
   | "missing-scope"
+  | "socket-refused"
   | "disconnected"
   | "timeout"
   | "rejected"

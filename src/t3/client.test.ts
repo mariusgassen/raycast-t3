@@ -31,6 +31,7 @@ beforeEach(async () => {
   server.onRequest = ({ tag, chunk }) => tag === "orchestration.subscribeShell" && chunk(snapshotOf(thread()));
 });
 afterEach(async () => {
+  vi.unstubAllGlobals();
   client?.stop();
   client = undefined;
   await server.stop();
@@ -229,6 +230,51 @@ describe("T3Client", () => {
     await until(target, ({ phase }) => phase === "live");
     target.stop();
     await vi.waitFor(() => expect(server.socketCount()).toBe(0));
+  });
+});
+
+describe("behind a proxy with HTTPS", () => {
+  const ticketCount = () => server.httpRequests.filter(({ path }) => path.includes("websocket-ticket")).length;
+
+  /** Sends what goes to https://t3.test to the fake server, as a proxy would. */
+  const startProxy = () => {
+    const target = server.origin;
+    const { fetch, WebSocket } = globalThis;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => fetch(url.replace("https://t3.test", target), init));
+    vi.stubGlobal(
+      "WebSocket",
+      class extends WebSocket {
+        constructor(url: string) {
+          super(url.replace("wss://t3.test", target.replace("http", "ws")));
+        }
+      },
+    );
+    server.origin = "https://t3.test";
+  };
+
+  it("connects when the proxy makes the server see http for sockets, and remembers it", async () => {
+    startProxy();
+    server.socketOrigin = "http://t3.test";
+    const target = await live();
+    expect(ticketCount()).toBe(2);
+    server.dropSockets();
+    await vi.waitFor(() => expect(ticketCount()).toBe(3));
+    await until(target, ({ phase }) => phase === "live");
+    expect(ticketCount()).toBe(3);
+  });
+
+  it("needs no second try when the server sees https", async () => {
+    startProxy();
+    await live();
+    expect(ticketCount()).toBe(1);
+  });
+
+  it("says that sockets are refused instead of only loading", async () => {
+    startProxy();
+    server.socketOrigin = "https://other.test";
+    const target = connect(await pair({ origin: server.origin, code: "CODE" }));
+    await until(target, ({ error }) => error?.code === "socket-refused");
+    expect(target.getState().phase).toBe("reconnecting");
   });
 });
 

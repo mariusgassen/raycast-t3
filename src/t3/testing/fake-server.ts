@@ -43,6 +43,8 @@ export async function startFakeServer() {
   const sockets = new Set<WebSocket>();
   const fake = {
     origin: "",
+    /** Where the server believes its socket is, if a proxy tells it something else. */
+    socketOrigin: undefined as string | undefined,
     environmentId: "env-1",
     protocol: 2 as unknown,
     lifetime: 3600,
@@ -124,7 +126,7 @@ export async function startFakeServer() {
       return (
         searchParams.get("orchestrationProtocol") === "2" &&
         tickets.delete(ticket) &&
-        checkProof(searchParams.get("dpop"), "GET", `${fake.origin}/ws`, usedIds, ticket)
+        checkProof(searchParams.get("dpop"), "GET", `${fake.socketOrigin ?? fake.origin}/ws`, usedIds, ticket)
       );
     },
   });

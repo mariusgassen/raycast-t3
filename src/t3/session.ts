@@ -197,12 +197,23 @@ export async function authorizedRequest(pairing: Pairing, method: "GET" | "POST"
   return answer.body;
 }
 
-/** The socket address holds a one-use ticket and proof. Never log it. */
-export async function createSocketUrl(pairing: Pairing): Promise<string> {
+/**
+ * The socket address holds a one-use ticket and proof. Never log it.
+ *
+ * `signAsHttp` is for servers behind a proxy that marks sockets as `wss`, as Traefik does. T3 Code
+ * recognizes only `https` there and compares the proof with an `http` address. The socket itself
+ * stays encrypted.
+ */
+export async function createSocketUrl(pairing: Pairing, signAsHttp = false): Promise<string> {
   const ticket = asString((await authorizedRequest(pairing, "POST", "/api/auth/websocket-ticket/rpc")).ticket);
   if (!ticket) throw new T3Error("invalid-response", "T3 Code sent an unexpected answer while connecting.");
   const url = new URL("/ws", pairing.origin);
-  const proof = createProof(pairing.key, "GET", url.toString(), ticket);
+  const proof = createProof(
+    pairing.key,
+    "GET",
+    signAsHttp ? url.toString().replace(/^https:/, "http:") : url.toString(),
+    ticket,
+  );
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("orchestrationProtocol", String(PROTOCOL_VERSION));
   url.searchParams.set("wsTicket", ticket);

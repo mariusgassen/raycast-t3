@@ -23,7 +23,7 @@ The extension connects to any reachable T3 Code server. It needs no T3 Code inst
 1. `GET /.well-known/t3/environment`, refusing redirects. Protocol must be 2.
 2. Create a P-256 key pair. Exchange the code at `/oauth/token` with a DPoP proof, asking only for `orchestration:read` and `orchestration:operate`, even if the code allows more.
 3. Save the pairing. Later openings go straight to step 4.
-4. Exchange the token for a ticket at `/api/auth/websocket-ticket/rpc` and open `/ws?orchestrationProtocol=2&wsTicket=…&dpop=…`. Without the first parameter the server answers 426.
+4. Exchange the token for a ticket at `/api/auth/websocket-ticket/rpc` and open `/ws?orchestrationProtocol=2&wsTicket=…&dpop=…`. Without the first parameter the server answers 426. Behind a proxy that marks sockets as `wss`, such as Traefik, T3 Code compares the proof with an `http` address, so a refused socket is tried once more with that form.
 5. Call `subscribeShell` with `omitIdleSubagents` and `omitOlderSettled`, if the server advertises them. Acknowledge every chunk. Apply updates by thread ID.
 
 A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects and has an empty thread list. It must never replace the threads.
@@ -93,6 +93,7 @@ T3 can add "Answer delivery not confirmed" after step 2. That is shown as a fail
 | 401                                   | One renewal, then "Pair again"                                              |
 | Clock differs by over 5 minutes       | Check this Mac's clock, because key proofs are timed                        |
 | Protocol is not 2                     | This version is not supported, naming both versions                         |
+| Socket is refused                     | Says that a proxy may not support WebSockets. Retries while visible         |
 | Socket drops                          | The list stays, marked as reconnecting, with answers disabled               |
 | Request resolved, expired, cancelled  | Says which, then refreshes                                                  |
 | Connection lost while answering       | "Unknown". Reads the request again and never resends by itself              |
