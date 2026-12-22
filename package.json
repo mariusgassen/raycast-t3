@@ -34,6 +34,15 @@
       "type": "textfield",
       "required": false,
       "placeholder": "t3.example.com"
+    },
+    {
+      "name": "separateResponses",
+      "title": "Conversation",
+      "label": "Show responses in their own rows",
+      "description": "Otherwise a message and the agent's response share a row.",
+      "type": "checkbox",
+      "required": false,
+      "default": false
     }
   ],
   "dependencies": {

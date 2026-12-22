@@ -32,7 +32,7 @@ The extension connects to any reachable T3 Code server. It needs no T3 Code inst
 
 A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects and has an empty thread list. It must never replace the threads.
 
-**Extension settings.** Only the address, which fills in the form. A code works once and needs an answer on whether it worked, which settings cannot give.
+**Extension settings.** The address, which fills in the form, and whether responses get their own rows. A code is not a setting: it works once and needs an answer on whether it worked, which settings cannot give.
 
 **T3 Connect.** A server's T3 Connect hostname works with a pairing code, so machines behind it are reachable now. Signing in with a T3 Connect account is not included: the relay accepts only the client IDs `t3-web` and `t3-mobile`, and an unofficial client must not pose as either. It needs a client ID from the T3 team.
 
@@ -122,7 +122,7 @@ Status: approved and built. Checked in the source of 0.1.17.
 
 **Conversation.** `↵` on a thread opens it, unless the thread waits for an approval or an answer. `⌘R` opens it from every view.
 
-- One row for each message of the user, newest first, because Raycast cannot scroll to the end by itself. Next to it stand the message as a quote and the agent's response below. Tool calls in a row become one line with their number. The row shows how long ago something last happened, and both headings show their time.
+- One row for each message of the user, newest first, because Raycast cannot scroll to the end by itself. Next to it stand the message as a quote and the agent's response below. Tool calls in a row become one line with their number. The row shows how long ago something last happened, and both headings show their time. A setting gives messages and responses their own rows, with the response above its message.
 - Raycast draws lists, forms and Markdown only. Bubbles, colors behind text and text on the right are not possible. Bubbles drawn as an image would lose selectable text, so they are not used.
 - Rows are grouped into "Queued", "Latest Round" with its status, and "Earlier". Messages that joined the running turn belong to the same round. Only the latest round has colored icons, apart from failures.
 - The newest response keeps its row ID, so it stays selected while the agent writes. An open request stands above it.

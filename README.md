@@ -34,6 +34,7 @@ The pairing lets the extension read your threads, answer requests and send messa
 - `↵` on a thread marked **Input** shows the agent's questions. `⌘↵` sends your answers.
 - `↵` on any other thread opens the conversation, newest first. `⌘R` does so everywhere. Each entry shows your message as a quote and the agent's formatted response below it, as it is written.
 - Type in the search field and press `↵` to send. `⌘R` opens a larger field for several lines. If the agent is working, the message joins the running turn, and "Send After This Turn" waits instead. While the thread waits for an approval or an answer, the message always waits and the request stays open.
+- "Show responses in their own rows" in the extension settings gives messages and responses separate rows. "Open Settings" in the thread list leads there.
 - `⌘Y` shows an entry in full width, `⌘L` loads older messages, and `⌘B` opens the thread in the browser.
 - Links are shown with their address but cannot be clicked, and images are not loaded.
 - If sending fails, your text is kept.

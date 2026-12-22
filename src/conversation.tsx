@@ -3,6 +3,7 @@ import {
   ActionPanel,
   Color,
   Detail,
+  getPreferenceValues,
   Icon,
   Keyboard,
   List,
@@ -46,6 +47,9 @@ const STATUS: Record<TurnStatus, { readonly title: string; readonly icon: Image.
   stopped: { title: "Stopped", icon: Icon.Stop },
   unknown: { title: "", icon: Icon.SpeechBubble },
 };
+/** Which half of a turn to show. Without one, both. */
+type Part = "message" | "response" | undefined;
+
 const ACTIVE = new Set<TurnStatus>(["queued", "starting", "working"]);
 
 function useConversation(client: T3Client, threadId: string) {
@@ -106,6 +110,7 @@ export function ConversationView({ threadId, ...props }: Props) {
   const isInLatestRound = (turn: Turn) => turn === latest || (!!turn.runId && turn.runId === latest?.runId);
   const latestRound = started.filter(isInLatestRound);
   const earlier = started.filter((turn) => !isInLatestRound(turn));
+  const { separateResponses } = getPreferenceValues<Preferences>();
   const canWrite = threadId === row.id;
   const mustWait = isWaiting(row);
 
@@ -178,34 +183,55 @@ export function ConversationView({ threadId, ...props }: Props) {
       <OpenThreadActions pairing={pairing} threadId={threadId} />
     </ActionPanel>
   );
-  const itemOf = (turn: Turn, id = turn.id) => {
-    const { message, entries, status } = turn;
-    const activeAt = turn.respondedAt ?? message?.sentAt;
+  const itemOf = (turn: Turn, id = turn.id, part?: Part) => {
+    const { message, entries } = turn;
+    // The status is about the response, so a row with only the message has none.
+    const status = part === "message" ? "unknown" : turn.status;
+    const icon = part !== "message" ? STATUS[status].icon : message?.isByUser ? Icon.Person : Icon.Gear;
+    const activeAt = part === "message" ? message?.sentAt : (turn.respondedAt ?? (part ? undefined : message?.sentAt));
     const lastText = entries.findLast(({ kind }) => kind === "text")?.text ?? "";
     return (
       <List.Item
         key={id}
         id={id}
-        title={firstLine(message?.text ?? visibleText(lastText)) || STATUS[status].title || "Agent"}
+        title={
+          firstLine((part !== "response" && message?.text) || visibleText(lastText)) || STATUS[status].title || "Agent"
+        }
         icon={
           latest && isInLatestRound(turn) && (status === "done" || status === "unknown")
-            ? { source: STATUS[status].icon as Icon, tintColor: latest.status === "done" ? Color.Green : Color.Blue }
-            : STATUS[status].icon
+            ? { source: icon as Icon, tintColor: latest.status === "done" ? Color.Green : Color.Blue }
+            : icon
         }
         accessories={activeAt ? [{ date: new Date(activeAt), tooltip: timeText(activeAt) }] : []}
-        detail={<List.Item.Detail markdown={markdownOf(turn, MAX_QUOTE_LENGTH)} />}
+        detail={<List.Item.Detail markdown={markdownOf(turn, part, part ? Infinity : MAX_QUOTE_LENGTH)} />}
         actions={actionsFor(
           <Action.Push
             title="Show Full Width"
             icon={Icon.Maximize}
             shortcut={Keyboard.Shortcut.Common.ToggleQuickLook}
             target={
-              <FullWidth client={client} threadId={threadId} title={row.title} turn={turn} isLatest={id === LATEST} />
+              <FullWidth
+                client={client}
+                threadId={threadId}
+                title={row.title}
+                turn={turn}
+                part={part}
+                isLatest={id === LATEST}
+              />
             }
           />,
         )}
       />
     );
+  };
+  /** Newest first, so a response stands above its message. */
+  const itemsOf = (turn: Turn) => {
+    const isLatest = turn === latest;
+    if (!separateResponses) return itemOf(turn, isLatest ? LATEST : turn.id);
+    return [
+      (isLatest || turn.entries.length > 0) && itemOf(turn, isLatest ? LATEST : `response:${turn.id}`, "response"),
+      turn.message && itemOf(turn, turn.id, "message"),
+    ];
   };
 
   return (
@@ -233,7 +259,7 @@ export function ConversationView({ threadId, ...props }: Props) {
             <List.Item.Detail
               markdown={[
                 "### The agent waits for you\n\nPress ↵ with an empty text field to open the request. A message does not answer it.",
-                latest && markdownOf(latest, MAX_QUOTE_LENGTH),
+                latest && markdownOf(latest, undefined, MAX_QUOTE_LENGTH),
               ]
                 .filter(Boolean)
                 .join(RULE)}
@@ -244,9 +270,9 @@ export function ConversationView({ threadId, ...props }: Props) {
       )}
       <List.Section title="Queued">{queued.map((turn) => itemOf(turn))}</List.Section>
       <List.Section title="Latest Round" subtitle={latest && STATUS[latest.status].title}>
-        {latestRound.map((turn) => itemOf(turn, turn === latest ? LATEST : turn.id))}
+        {latestRound.flatMap(itemsOf)}
       </List.Section>
-      <List.Section title="Earlier">{earlier.map((turn) => itemOf(turn))}</List.Section>
+      <List.Section title="Earlier">{earlier.flatMap(itemsOf)}</List.Section>
     </List>
   );
 }
@@ -256,15 +282,22 @@ interface FullWidthProps {
   readonly threadId: string;
   readonly title: string;
   readonly turn: Turn;
+  readonly part: Part;
   readonly isLatest: boolean;
 }
 
-function FullWidth({ client, threadId, title, turn, isLatest }: FullWidthProps) {
+function FullWidth({ client, threadId, title, turn, part, isLatest }: FullWidthProps) {
   const { conversation } = useConversation(client, threadId);
   const turns = conversation ? turnsOf(conversation) : [];
   const current =
     (isLatest ? turns.findLast(({ status }) => status !== "queued") : turns.find(({ id }) => id === turn.id)) ?? turn;
-  return <Detail navigationTitle={title} isLoading={ACTIVE.has(current.status)} markdown={markdownOf(current)} />;
+  return (
+    <Detail
+      navigationTitle={title}
+      isLoading={part !== "message" && ACTIVE.has(current.status)}
+      markdown={markdownOf(current, part)}
+    />
+  );
 }
 
 /** The time, with the date unless it is today. */
@@ -286,9 +319,9 @@ const firstLine = (text: string) =>
     .find((line) => /[\p{L}\p{N}]/u.test(line)) ?? "";
 
 /** The user's words as a quote, then the agent's below a line. Raycast has no way to place text left or right. */
-function markdownOf({ message, status, entries, respondedAt }: Turn, maxQuoteLength = Infinity): string {
+function markdownOf({ message, status, entries, respondedAt }: Turn, part: Part, maxQuoteLength = Infinity): string {
   const parts: string[] = [];
-  if (message) {
+  if (message && part !== "response") {
     const isCut = message.text.length > maxQuoteLength;
     const text = isCut ? `${message.text.slice(0, maxQuoteLength)}…` : message.text;
     const quote = plain(text)
@@ -299,6 +332,7 @@ function markdownOf({ message, status, entries, respondedAt }: Turn, maxQuoteLen
     const title = [author, message.sentAt && timeText(message.sentAt)].filter(Boolean).join(" · ");
     parts.push([`### ${title}`, quote, isCut && "*Press ⌘Y for the whole message.*"].filter(Boolean).join("\n\n"));
   }
+  if (part === "message") return parts.join(RULE);
   const heading = ["Agent", respondedAt && timeText(respondedAt), status !== "done" && STATUS[status].title]
     .filter(Boolean)
     .join(" · ");
