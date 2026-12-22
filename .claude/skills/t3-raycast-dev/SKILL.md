@@ -16,8 +16,9 @@ Read `README.md` and `docs/design.md` first. The design wins where this file is 
 ## Rules
 
 - All T3 protocol code lives in `src/t3/`, without Raycast imports. Validate server data there and tolerate unknown fields and types.
-- Tokens stay in memory. Never put them in preferences, `LocalStorage`, a cache or a log.
-- Send a token only to a loopback server whose environment ID was verified.
+- The pairing (token and private key) lives only in Raycast's `LocalStorage`. Never put it in preferences, a cache or a log.
+- Send credentials only to the paired origin, after checking its environment ID. Refuse redirects. Require HTTPS except on loopback, private and Tailscale addresses.
+- Do not depend on a local T3 Code installation. Never use the client IDs `t3-web` or `t3-mobile`.
 - Never write to `~/.t3/userdata` or start a server against it.
 - Never approve automatically or in the background. Show the full command first.
 - Test approvals only in a throwaway project the user named.
@@ -39,4 +40,5 @@ Build these only when asked, each with its own design:
 2. `new-thread`: machine, project or worktree, provider and prompt.
 3. `menubar-status`: a count of waiting threads. Raycast runs it at intervals, so it is not live.
 4. AI tools with `@thread` mentions.
-5. `connect-machine`: linked machines over T3 Connect, LAN or Tailscale. This breaks the loopback-only rule, so it needs a new token design first. `t3 status --json` prints local settings and does not issue pairing tokens; `t3 pair` does.
+5. Several servers at once.
+6. T3 Connect account sign-in. Blocked until the T3 team provides a client ID. A pairing code already works over a T3 Connect hostname.
