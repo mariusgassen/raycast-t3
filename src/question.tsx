@@ -24,6 +24,7 @@ import {
   type RequestRef,
 } from "./t3";
 import { OpenThreadActions } from "./t3-app";
+import { shortTitle } from "./text";
 import { ConversationAction, type ThreadProps } from "./thread-actions";
 
 const OWN = "own";
@@ -172,7 +173,7 @@ export function QuestionForm({ question: ref, ...props }: Props) {
     const canDismiss = request?.status === "pending" && !result && request.canDismiss;
     return (
       <Detail
-        navigationTitle={row.title}
+        navigationTitle={shortTitle(row.title)}
         isLoading={!request && !loadError}
         markdown={[
           result
@@ -209,7 +210,7 @@ export function QuestionForm({ question: ref, ...props }: Props) {
 
   return (
     <Form
-      navigationTitle={row.title}
+      navigationTitle={shortTitle(row.title)}
       isLoading={isSending || phase !== "live"}
       actions={
         <ActionPanel>

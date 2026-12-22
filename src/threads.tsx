@@ -19,7 +19,7 @@ import { STATUS_TAGS } from "./status";
 import type { Pairing, T3Client, ThreadRow, ThreadSection } from "./t3";
 import { OpenThreadActions } from "./t3-app";
 import { ConversationAction, RequestActions, SettleAction } from "./thread-actions";
-import { timeText } from "./time";
+import { timeText } from "./text";
 
 const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
   { id: "needs-you", title: "Needs You" },

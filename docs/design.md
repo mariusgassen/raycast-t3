@@ -181,7 +181,7 @@ Over loopback and over a T3 Connect hostname: pairing with a key, renewal, refus
 
 ## Not verified yet
 
-- Anything inside Raycast or on macOS. Development happens in a Linux container.
+- Approvals and settling inside Raycast. Development happens in a Linux container, so only the user can try it there. The conversation, replies and the thread list were tried.
 - A real approval item. None existed on the test server, so its shape comes from the contracts.
-- Sending a message or an answer. Both were only tested against the fake server.
+- Settling a thread. It was only tested against the fake server.
 - Whether links to a subagent's thread open correctly.

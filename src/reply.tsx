@@ -127,7 +127,7 @@ export function ReplyForm({ start, onSent, ...props }: ReplyFormProps) {
 
   return (
     <Form
-      navigationTitle={`Reply to ${row.title}`}
+      navigationTitle="Write Message"
       isLoading={isSending || phase !== "live"}
       actions={
         <ActionPanel>

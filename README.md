@@ -2,7 +2,7 @@
 
 Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Code](https://github.com/pingdotgg/t3code) threads. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-**Status:** early. The thread list, approvals, questions and replies are built and tested against a simulated server. Approving, answering and replying have not been tried in Raycast on a real thread yet.
+**Status:** early. The thread list, approvals, questions and replies are built and tested against a simulated server. Replying has been tried in Raycast on a real thread, approving has not.
 
 ## Commands
 
