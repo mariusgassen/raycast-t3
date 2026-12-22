@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Alert, confirmAlert, Form, Icon, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Alert, confirmAlert, Form, Icon, Keyboard, showToast, Toast } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { useState } from "react";
 import { savePairing } from "./connection";
@@ -46,16 +46,23 @@ export function PairForm({ origin, onPaired }: Props) {
       actions={
         <ActionPanel>
           <Action.SubmitForm title="Connect" icon={Icon.Link} onSubmit={connect} />
-          <Action.CopyToClipboard title="Copy Pairing Command" content={PAIR_COMMAND} />
+          <Action.CopyToClipboard
+            title="Copy Pairing Command"
+            content={PAIR_COMMAND}
+            shortcut={Keyboard.Shortcut.Common.Copy}
+          />
         </ActionPanel>
       }
     >
       <Form.Description
         title="Connect to Server"
-        text={`Run this where your T3 Code server runs, then enter what it prints. The code works once, for 5 minutes.\n\n${PAIR_COMMAND}`}
+        text="Run this command where your T3 Code server runs, then enter what it prints. The code works once, for 5 minutes. Press ⌘⇧C to copy the command."
       />
+      {/* A description cannot be selected. A field with a fixed value can be, but not edited. */}
+      <Form.TextField id="command" title="Command" value={PAIR_COMMAND} onChange={() => {}} />
       <Form.TextField
         id="address"
+        autoFocus
         title="Address or Link"
         placeholder="t3.example.com or the pairing link"
         defaultValue={origin}
