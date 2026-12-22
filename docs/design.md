@@ -101,7 +101,7 @@ Status: waiting for approval. Checked in the source of 0.1.17, not against a run
 - All questions of a request are in one form, as on iOS. Nothing is chosen in advance. `⌘↵` sends them together. Optional questions are marked and can be left empty.
 - T3 answers a `live` question inside the waiting turn. For a `message` question it sends the answer to the thread as a message. The form is the same, and only `message` questions get "Dismiss Without Answering", with a confirmation.
 - `not_resumable`, missing or unreadable questions cannot be answered here. The screen says why and offers T3 Code.
-- After sending, the screen shows the same steps as an approval: sending, recorded, agent continued. Failures, "already answered" and "expired" are named as they are there.
+- After sending, the screen shows the same steps as an approval: sending, recorded, agent continued. Then it becomes the live view. Failures, "already answered" and "expired" are named as they are there.
 
 **Reply.** `⌘R` on any listed thread opens a form with one text field. The message always goes to the listed thread, never to a subagent.
 
@@ -114,7 +114,20 @@ Status: waiting for approval. Checked in the source of 0.1.17, not against a run
 
 - T3's apps join the running turn by default too. In them, a message during an approval also declines that approval. This extension never does that.
 - `auto` restarts the turn only for an agent that supports neither joining nor queueing. No agent adapter found in 0.1.17 is like that.
-- After sending, the client reads the thread and looks for its own message. The confirmation then says what T3 did: "The agent is working", "Added to the running turn" or "Queued". Then the list appears again, where the thread shows "Working".
+- After sending, the client reads the thread and looks for its own message. The confirmation then says what T3 did: "The agent is working", "Added to the running turn" or "Queued". Then the live view opens.
+
+**Live view.** After a reply or an answered question, a view stays open in which the agent's response appears as it is written.
+
+- Top to bottom: the status, the user's message, the agent's text. Tool calls are one short line each. The reply form shows the agent's last message, so that it is clear what the reply is about. Earlier history stays in T3 Code.
+- `⌘R` replies again. A new question or approval can be opened from here. `Esc` goes back to the list, where the thread shows "Working". The agent does not depend on the view being open.
+- A queued message shows "Queued" until its turn starts.
+- The client asks `subscribeThread` for `acceptTextDeltas` and places each piece by its `offset`. If a piece is missing, it reads the thread again instead of showing text with a gap. The view redraws a few times per second at most.
+
+**Formatting.** The agent's messages are shown with headings, lists, emphasis, quotes, tables and code blocks. They stay untrusted:
+
+- Images and HTML are shown as text and never load. Links are not clickable and show their full address next to their text.
+- Hidden characters are named, as in approvals. An unfinished code block is closed while the text is still arriving.
+- Approvals keep showing commands exactly as text, without any formatting.
 
 **When sending fails.** The form stays open with everything typed. Text is also saved in Raycast's storage before sending and deleted once T3 confirms it, so that closing the window does not lose it. After a lost reply the client looks for the message by its ID. If it cannot be found, the user can press Send again. Unchanged text keeps its command ID, which T3 carries out only once, so it cannot arrive twice. Nothing is sent again by itself.
 
