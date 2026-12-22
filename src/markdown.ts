@@ -1,7 +1,14 @@
 const LINE_WIDTH = 80;
 
-/** Text from an agent, shown as is: no links, images or formatting. */
-export const plain = (text: string) => text.replace(/[!-/:-@[-`{-~]/g, String.raw`\$&`).replace(/\n/g, "  \n");
+/**
+ * Text shown as is: no links, images or formatting. Raycast draws `\(…\)` and `\[…\]` as formulas,
+ * so an escape must never produce such a pair. That is why `(` and `]` stay, and `\` is an entity.
+ */
+export const plain = (text: string) =>
+  text
+    .replace(/[!-')-/:-@[\\^-`{-~]/g, (sign) => (sign === "\\" ? "&#92;" : `\\${sign}`))
+    .replace(/^[ \t]+/gm, (indent) => "\u00a0".repeat(indent.replace(/\t/g, "    ").length))
+    .replace(/\n/g, "  \n");
 
 /** Breaks long lines, because a command that runs out of view could hide its end. */
 function wrap(line: string): string {

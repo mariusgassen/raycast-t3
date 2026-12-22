@@ -14,7 +14,19 @@ it("breaks long lines without losing any of the text", () => {
 });
 
 it("shows formatting as text", () => {
-  expect(plain("![a](b) `c`\n# d")).toBe("\\!\\[a\\]\\(b\\) \\`c\\`  \n\\# d");
+  expect(plain("![a](b) `c`\n# d")).toBe("\\!\\[a](b\\) \\`c\\`  \n\\# d");
+});
+
+it("never makes a formula, which Raycast draws between escaped brackets", () => {
+  const text = String.raw`ok (a - b), [c] and \(d\) \[e\] $$f$$ \begin{math}g\end{math}`;
+  for (const shown of [plain(text), formatted(text)]) {
+    expect(shown).not.toMatch(/\\\(|\\\]|\$\$|\\begin/);
+  }
+  expect(plain("(a - b)")).toBe(String.raw`(a \- b\)`);
+});
+
+it("keeps indentation without turning it into code", () => {
+  expect(plain("a\n\n    b\n1) c")).toBe("a  \n  \n\u00a0\u00a0\u00a0\u00a0b  \n1\\) c");
 });
 
 describe("formatted", () => {
@@ -36,8 +48,8 @@ describe("formatted", () => {
     ["www.a.example or me@a.example", String.raw`www\.a.example or me\@a.example`],
     ["_WWW.a.example<img src=x>", String.raw`_WWW\.a.example\<img src=x\>`],
     ["<img src=x>", String.raw`\<img src=x\>`],
-    ["[x]: https://a.example", String.raw`\[x\]\: https\:\/\/a.example`],
-    [String.raw`\![x][y]`, String.raw`\\\!\[x\]\[y\]`],
+    ["[x]: https://a.example", String.raw`\[x]\: https\:\/\/a.example`],
+    [String.raw`\![x][y]`, String.raw`&#92;\!\[x]\[y]`],
     ["&#33; $x$", String.raw`\&#33; \$x\$`],
   ])("makes %j harmless", (text, expected) => {
     expect(formatted(text)).toBe(expected);
