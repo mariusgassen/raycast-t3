@@ -20,8 +20,9 @@ Read `README.md` and `docs/design.md` first. The design wins where this file is 
 - Send credentials only to the paired origin, after checking its environment ID. Refuse redirects. Require HTTPS except on loopback, private and Tailscale addresses.
 - Do not depend on a local T3 Code installation. Never use the client IDs `t3-web` or `t3-mobile`.
 - Never write to `~/.t3/userdata` or start a server against it.
-- Never approve automatically or in the background. Show the full command first.
-- Test approvals only in a throwaway project the user named.
+- Never approve, answer or send automatically or in the background. Show the full request first.
+- Show agent text only through `plain`, `codeBlock` or `formatted` in `src/markdown.ts`.
+- Test approvals, answers and messages only in a throwaway project the user named.
 - A thread needs the user when `pendingRuntimeRequest` is set. There is no `needsInput` field.
 - Use no T3 logos and keep the extension clearly unofficial.
 - Run `npm run check` after every change.
@@ -36,9 +37,8 @@ Read `README.md` and `docs/design.md` first. The design wins where this file is 
 
 Build these only when asked, each with its own design:
 
-1. Replies and answers to questions.
-2. `new-thread`: machine, project or worktree, provider and prompt.
-3. `menubar-status`: a count of waiting threads. Raycast runs it at intervals, so it is not live.
-4. AI tools with `@thread` mentions.
-5. Several servers at once.
-6. T3 Connect account sign-in. Blocked until the T3 team provides a client ID. A pairing code already works over a T3 Connect hostname.
+1. `new-thread`: machine, project or worktree, provider and prompt.
+2. `menubar-status`: a count of waiting threads. Raycast runs it at intervals, so it is not live.
+3. AI tools with `@thread` mentions.
+4. Several servers at once.
+5. T3 Connect account sign-in. Blocked until the T3 team provides a client ID. A pairing code already works over a T3 Connect hostname.

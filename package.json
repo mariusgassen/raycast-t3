@@ -16,7 +16,7 @@
     {
       "name": "threads",
       "title": "Threads",
-      "description": "See which T3 Code threads need you, and approve or decline what their agents ask.",
+      "description": "See which T3 Code threads need you, answer what their agents ask, and reply.",
       "mode": "view"
     },
     {
@@ -34,6 +34,15 @@
       "type": "textfield",
       "required": false,
       "placeholder": "t3.example.com"
+    },
+    {
+      "name": "separateResponses",
+      "title": "Conversation",
+      "label": "Show responses in their own rows",
+      "description": "Otherwise a message and the agent's response share a row.",
+      "type": "checkbox",
+      "required": false,
+      "default": false
     }
   ],
   "dependencies": {
@@ -58,7 +67,7 @@
     "lint": "eslint . && prettier --check .",
     "lint:store": "ray lint",
     "fix": "eslint . --fix && prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run --dir src",
     "check": "npm run lint && npm run build && npm run typecheck && npm test"
   }
 }

@@ -22,6 +22,7 @@ interface ThreadShell {
   readonly visitedAt: number | undefined;
   readonly activeAt: number;
   readonly isSettled: boolean;
+  readonly settledAt: number | undefined;
   readonly snoozedAt: number | undefined;
   readonly snoozedUntil: number | undefined;
 }
@@ -34,7 +35,7 @@ export interface ThreadList {
 export type ThreadStatus =
   "approval" | "input" | "request" | "setting-up" | "working" | "waiting" | "failed" | "limited" | "done" | "ready";
 
-export type ThreadSection = "needs-you" | "working" | "active";
+export type ThreadSection = "needs-you" | "active" | "working" | "settled";
 
 export interface RequestRef {
   readonly threadId: string;
@@ -51,6 +52,8 @@ export interface ThreadRow {
   readonly activeAt: number;
   /** The approval to open. It can belong to a subagent of this thread. */
   readonly approval: RequestRef | undefined;
+  /** The question to answer. It can belong to a subagent of this thread. */
+  readonly question: RequestRef | undefined;
 }
 
 export const EMPTY_THREAD_LIST: ThreadList = { threads: new Map(), projects: new Map() };
@@ -90,6 +93,7 @@ function decodeThread(value: unknown): ThreadShell | undefined {
     // `updatedAt` also moves on metadata writes, so it only fills in for a thread without activity.
     activeAt: Math.max(0, ...activity.filter((time) => time !== undefined)) || (asTime(thread.updatedAt) ?? 0),
     isSettled: thread.settledOverride === "settled",
+    settledAt: asTime(thread.settledAt),
     snoozedAt: asTime(thread.snoozedAt),
     snoozedUntil: asTime(thread.snoozedUntil),
   };
@@ -159,11 +163,15 @@ const isLive = ({ activity, status = "" }: ThreadShell) =>
 
 const asksApproval = ({ request }: ThreadShell) =>
   request !== undefined && request.kind !== "user_input" && request.kind !== "auth_refresh";
-const asksInput = ({ request, needsUserAction }: ThreadShell) => request?.kind === "user_input" || needsUserAction;
+const asksQuestion = ({ request }: ThreadShell) => request?.kind === "user_input";
+const asksInput = (thread: ThreadShell) => asksQuestion(thread) || thread.needsUserAction;
+const requestOf = (thread: ThreadShell | undefined): RequestRef | undefined =>
+  thread?.request && { threadId: thread.id, threadTitle: thread.title, requestId: thread.request.id };
 
 interface Ask {
   readonly approvalFrom?: ThreadShell;
   readonly input?: boolean;
+  readonly questionFrom?: ThreadShell;
 }
 
 /** What each thread's live subagents and side chats ask, passed up to the thread the list shows. */
@@ -181,7 +189,13 @@ function asksOfChildren(threads: ThreadList["threads"]): Map<string, Ask> {
       if (!isApproval && !child.isSideChat && isLive(parent)) break;
       seen.add(parent.id);
       const ask = asks.get(parent.id);
-      asks.set(parent.id, isApproval ? { ...ask, approvalFrom: ask?.approvalFrom ?? child } : { ...ask, input: true });
+      const questionFrom = ask?.questionFrom ?? (asksQuestion(child) ? child : undefined);
+      asks.set(
+        parent.id,
+        isApproval
+          ? { ...ask, approvalFrom: ask?.approvalFrom ?? child }
+          : { ...ask, input: true, ...(questionFrom && { questionFrom }) },
+      );
       next = parent;
     }
   }
@@ -215,11 +229,10 @@ const SECTION_OF: Record<ThreadStatus, ThreadSection> = {
   done: "active",
   ready: "active",
 };
-const SECTION_ORDER: readonly ThreadSection[] = ["needs-you", "working", "active"];
+const SECTION_ORDER: readonly ThreadSection[] = ["needs-you", "active", "working", "settled"];
 
 function isHidden(thread: ThreadShell, status: ThreadStatus, now: number): boolean {
   if (status === "approval") return false;
-  if (thread.isSettled) return true;
   if (thread.snoozedUntil === undefined || thread.snoozedUntil <= now) return false;
   // Snoozing an open question means "ask me later". Anything newer wakes the thread.
   if (thread.request) return thread.request.createdAt <= (thread.snoozedAt ?? 0);
@@ -227,7 +240,7 @@ function isHidden(thread: ThreadShell, status: ThreadStatus, now: number): boole
   return !(thread.status === "failed" && (thread.completedAt ?? 0) > (thread.snoozedAt ?? 0));
 }
 
-/** The rows of the list: threads that need the user, then working ones, then the rest, newest first. */
+/** The rows of the list: threads that need the user, then T3's own order of sections. Newest first in each. */
 export function threadRows({ threads, projects }: ThreadList, now = Date.now()): ThreadRow[] {
   const asks = asksOfChildren(threads);
   const rows: ThreadRow[] = [];
@@ -240,14 +253,17 @@ export function threadRows({ threads, projects }: ThreadList, now = Date.now()):
     const status = statusOf(thread, ask);
     if (isHidden(thread, status, now)) continue;
     const asker = asksApproval(thread) ? thread : ask.approvalFrom;
+    const isSettled = thread.isSettled && status !== "approval";
+    const activeAt = Math.max(thread.activeAt, asker?.request?.createdAt ?? 0);
     rows.push({
       id: thread.id,
       title: thread.title,
       project: (thread.projectId && projects.get(thread.projectId)) || "No project",
-      section: SECTION_OF[status],
+      section: isSettled ? "settled" : SECTION_OF[status],
       status,
-      activeAt: Math.max(thread.activeAt, asker?.request?.createdAt ?? 0),
-      approval: asker?.request && { threadId: asker.id, threadTitle: asker.title, requestId: asker.request.id },
+      activeAt: isSettled ? (thread.settledAt ?? activeAt) : activeAt,
+      approval: requestOf(asker),
+      question: requestOf(asksQuestion(thread) ? thread : ask.questionFrom),
     });
   }
   return rows.sort(

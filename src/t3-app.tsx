@@ -31,7 +31,11 @@ export function OpenThreadActions({ pairing, threadId }: Props) {
 
   return (
     <>
-      <Action.OpenInBrowser title="Open in Browser" url={`${pairing.origin}/${path}`} />
+      <Action.OpenInBrowser
+        title="Open in Browser"
+        shortcut={{ modifiers: ["cmd"], key: "b" }}
+        url={`${pairing.origin}/${path}`}
+      />
       <Action
         title="Open in Desktop App"
         icon={Icon.AppWindow}

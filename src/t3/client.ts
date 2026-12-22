@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { decodeApproval, type Approval, type Decision } from "./approval";
+import { decodeApproval, type Approval, type Decision, type RequestStatus } from "./approval";
+import { applyThreadItem, hasMessage, readConversation, readHistoryPage, type Conversation } from "./conversation";
 import { T3Error, toT3Error } from "./errors";
 import { asArray, asNumber, asRecord, asString } from "./json";
+import { decodeQuestionRequest, sameAnswers, type Answers, type QuestionRequest } from "./question";
 import { openRpc, type RpcConnection } from "./rpc";
 import {
   authorizedRequest,
@@ -35,6 +37,23 @@ export type Outcome =
   /** The reply was lost. `approval` is what T3 Code says now, if it could be read. */
   | { readonly kind: "unknown"; readonly approval?: Approval };
 
+export type AnswerOutcome =
+  /** T3 Code recorded the answer. What the agent does with it follows in the thread. */
+  | { readonly kind: "recorded" }
+  | { readonly kind: "closed"; readonly request: QuestionRequest }
+  | { readonly kind: "unknown"; readonly request?: QuestionRequest };
+
+/** T3 Code runs a command ID once, so sending the same reply again cannot deliver it twice. */
+export interface Reply {
+  readonly threadId: string;
+  readonly text: string;
+  readonly messageId: string;
+  readonly commandId: string;
+}
+
+/** `auto` joins a running turn where the agent supports it. `queue` waits for the turn to end. */
+export type ReplyMode = "auto" | "queue";
+
 export interface ClientOptions {
   readonly pairing: Pairing;
   /** Called with a renewed pairing, which replaces the stored one. */
@@ -47,6 +66,24 @@ export interface ClientOptions {
 const FATAL = new Set(["unauthorized", "wrong-server", "unsupported-protocol", "insecure-address", "clock-skew"]);
 const RUN_ENDED = new Set(["completed", "interrupted", "failed", "cancelled"]);
 const RENEWAL_CHECK_MS = 60_000;
+const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000];
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish);
+  });
+
+/** Keeps the IDs of a reply that may have arrived, as long as its text is the same. */
+export const prepareReply = (threadId: string, text: string, previous?: Reply): Reply =>
+  previous?.threadId === threadId && previous.text === text
+    ? previous
+    : { threadId, text, messageId: randomUUID(), commandId: randomUUID() };
 
 export class T3Client {
   private state: ClientState = { phase: "connecting", rows: [], hasLoaded: false };
@@ -92,7 +129,7 @@ export class T3Client {
   }
 
   private async run() {
-    const delays = this.options.retryDelaysMs ?? [1_000, 2_000, 5_000, 10_000];
+    const delays = this.options.retryDelaysMs ?? RETRY_DELAYS_MS;
     for (let attempt = 0; !this.isStopped; attempt++) {
       let error: T3Error;
       try {
@@ -193,10 +230,18 @@ export class T3Client {
     }
   }
 
-  async loadApproval(ref: RequestRef): Promise<Approval> {
+  private async loadThread(threadId: string, part = "bounded"): Promise<unknown> {
     await this.verifyServer();
-    const path = `/api/orchestration/threads/${encodeURIComponent(ref.threadId)}/bounded`;
-    return decodeApproval(ref, await this.withToken(() => authorizedRequest(this.pairing, "GET", path)));
+    const path = `/api/orchestration/threads/${encodeURIComponent(threadId)}/${part}`;
+    return this.withToken(() => authorizedRequest(this.pairing, "GET", path));
+  }
+
+  async loadApproval(ref: RequestRef): Promise<Approval> {
+    return decodeApproval(ref, await this.loadThread(ref.threadId));
+  }
+
+  async loadQuestions(ref: RequestRef): Promise<QuestionRequest> {
+    return decodeQuestionRequest(ref, await this.loadThread(ref.threadId));
   }
 
   /**
@@ -209,28 +254,166 @@ export class T3Client {
     if (approval.blocked || !approval.options.some((option) => option.decision === decision)) {
       throw new T3Error("invalid-input", "This request does not offer that answer.");
     }
-    const { rpc } = this;
-    if (!rpc || this.state.phase !== "live") {
-      throw new T3Error("disconnected", "Not connected to T3 Code. Nothing was sent. Try again in a moment.");
+    const result = await this.dispatchAnswer(requestId, { type: "runtime-request.respond", threadId, decision }, () =>
+      this.loadApproval(approval),
+    );
+    if (result.kind !== "recorded") return { kind: result.kind, approval: result.current } as Outcome;
+    onRecorded();
+    return this.watchAgent(result.rpc, threadId, requestId, result.sequence);
+  }
+
+  /** Sends the answers to questions that were shown in full. Never sent twice, like an approval. */
+  async answer(request: QuestionRequest, answers: Answers): Promise<AnswerOutcome> {
+    if (!this.canRespond) throw new T3Error("missing-scope", "This connection cannot answer questions.");
+    if (request.blocked) throw new T3Error("invalid-input", request.blocked);
+    const { threadId, requestId } = request;
+    // T3 Code itself records `web` as the source of an answer that names none.
+    const command = { type: "runtime-request.respond", threadId, answers };
+    const result = await this.dispatchAnswer(requestId, command, () => this.loadQuestions(request));
+    if (result.kind === "recorded") return { kind: "recorded" };
+    if (result.kind === "unknown" && sameAnswers(result.current?.answers, answers)) return { kind: "recorded" };
+    return { kind: result.kind, request: result.current } as AnswerOutcome;
+  }
+
+  /** Closes a question without an answer. Only for those the agent does not wait for. */
+  async dismiss(request: QuestionRequest): Promise<AnswerOutcome> {
+    if (!this.canRespond) throw new T3Error("missing-scope", "This connection cannot answer questions.");
+    if (!request.canDismiss) throw new T3Error("invalid-input", "This question needs an answer.");
+    const command = { type: "thread.user-input.dismiss", threadId: request.threadId };
+    const result = await this.dispatchAnswer(request.requestId, command, () => this.loadQuestions(request));
+    if (result.kind === "recorded") return { kind: "recorded" };
+    return { kind: result.kind, request: result.current } as AnswerOutcome;
+  }
+
+  /**
+   * Sends a message as the user. `unknown` means that the reply was lost and the thread does not
+   * show the message. Sending the same `Reply` again is safe.
+   */
+  async send(reply: Reply, mode: ReplyMode): Promise<"accepted" | "unknown"> {
+    if (!this.canRespond) throw new T3Error("missing-scope", "This connection cannot send messages.");
+    if (!reply.text.trim()) throw new T3Error("invalid-input", "Write a message first.");
+    const rpc = this.requireLive();
+    try {
+      await rpc.call("orchestration.dispatchCommand", {
+        type: "message.dispatch",
+        ...reply,
+        attachments: [],
+        createdBy: "user",
+        // T3 requires a source and has none for other clients. The user chose this one.
+        creationSource: "web",
+        ...(mode === "auto"
+          ? { deliveryIntent: "auto", dispatchMode: { type: "start_immediately" } }
+          : { dispatchMode: { type: "queue_after_active" } }),
+      });
+      return "accepted";
+    } catch (cause) {
+      const error = toT3Error(cause);
+      if (error.code !== "disconnected" && error.code !== "timeout") throw error;
+      return (await this.hasArrived(reply).catch(() => false)) ? "accepted" : "unknown";
     }
+  }
+
+  async hasArrived({ threadId, messageId }: Reply): Promise<boolean> {
+    return hasMessage(await this.loadConversation(threadId), messageId);
+  }
+
+  async loadConversation(threadId: string): Promise<Conversation> {
+    return readConversation(await this.loadThread(threadId));
+  }
+
+  /** Loads the page of history that ends at `cursor`. */
+  async loadOlder(threadId: string, cursor: string): Promise<Conversation> {
+    return readHistoryPage(await this.loadThread(threadId, `history?cursor=${encodeURIComponent(cursor)}`));
+  }
+
+  /**
+   * Keeps one thread up to date until the returned function is called. Reads it again after a lost
+   * connection or a missing piece of text.
+   */
+  follow(threadId: string, onChange: (conversation: Conversation) => void, onError: (error: T3Error) => void) {
+    const stopping = new AbortController();
+    const { signal } = stopping;
+    const run = async () => {
+      const delays = this.options.retryDelaysMs ?? RETRY_DELAYS_MS;
+      for (let attempt = 0; !signal.aborted && !this.isStopped; attempt++) {
+        await this.untilLive(signal);
+        const { rpc } = this;
+        if (signal.aborted) return;
+        if (!rpc) continue;
+        try {
+          let conversation = await this.loadConversation(threadId);
+          if (signal.aborted) return;
+          onChange(conversation);
+          const stream = rpc.stream(
+            "orchestration.subscribeThread",
+            { threadId, afterSequence: conversation.sequence, acceptTextDeltas: true, acceptBoundedSnapshot: true },
+            (item) => {
+              if (signal.aborted) return;
+              const next = applyThreadItem(conversation, item);
+              if (!next) return stream.cancel();
+              attempt = -1;
+              if (next === conversation) return;
+              conversation = next;
+              onChange(conversation);
+            },
+          );
+          const cancel = () => stream.cancel();
+          signal.addEventListener("abort", cancel);
+          await stream.done.finally(() => signal.removeEventListener("abort", cancel));
+        } catch (cause) {
+          if (!signal.aborted) onError(toT3Error(cause));
+        }
+        await pause(delays[Math.min(Math.max(attempt, 0), delays.length - 1)] ?? 1_000, signal);
+      }
+    };
+    void run();
+    return () => stopping.abort();
+  }
+
+  private untilLive(signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      let unsubscribe = () => {};
+      const check = () => {
+        if (!signal.aborted && !(this.state.phase === "live" && this.rpc)) return;
+        unsubscribe();
+        signal.removeEventListener("abort", check);
+        resolve();
+      };
+      unsubscribe = this.subscribe(check);
+      signal.addEventListener("abort", check);
+      check();
+    });
+  }
+
+  private requireLive(): RpcConnection {
+    if (this.rpc && this.state.phase === "live") return this.rpc;
+    throw new T3Error("disconnected", "Not connected to T3 Code. Nothing was sent. Try again in a moment.");
+  }
+
+  /** Sends one command that closes a request, and finds out what became of the request if that fails. */
+  private async dispatchAnswer<T extends { readonly status: RequestStatus }>(
+    requestId: string,
+    command: object,
+    load: () => Promise<T>,
+  ): Promise<
+    | { readonly kind: "recorded"; readonly rpc: RpcConnection; readonly sequence: number }
+    | { readonly kind: "closed"; readonly current: T }
+    | { readonly kind: "unknown"; readonly current?: T }
+  > {
+    const rpc = this.requireLive();
     if (this.answering.has(requestId)) throw new T3Error("invalid-input", "This request is already being answered.");
     this.answering.add(requestId);
     try {
-      let sequence: number | undefined;
-      try {
-        const command = { type: "runtime-request.respond", commandId: randomUUID(), threadId, requestId, decision };
-        sequence = asNumber(asRecord(await rpc.call("orchestration.dispatchCommand", command))?.sequence);
-      } catch (cause) {
-        const error = toT3Error(cause);
-        const current = await this.loadApproval(approval).catch(() => undefined);
-        if (error.code === "disconnected" || error.code === "timeout") return { kind: "unknown", approval: current };
-        if (current && current.status !== "pending") return { kind: "closed", approval: current };
-        throw error;
-      }
-      if (sequence === undefined)
-        return { kind: "unknown", approval: await this.loadApproval(approval).catch(() => undefined) };
-      onRecorded();
-      return await this.watchAgent(rpc, threadId, requestId, sequence);
+      const payload = { ...command, commandId: randomUUID(), requestId };
+      const sequence = asNumber(asRecord(await rpc.call("orchestration.dispatchCommand", payload))?.sequence);
+      if (sequence !== undefined) return { kind: "recorded", rpc, sequence };
+      return { kind: "unknown", current: await load().catch(() => undefined) };
+    } catch (cause) {
+      const error = toT3Error(cause);
+      const current = await load().catch(() => undefined);
+      if (error.code === "disconnected" || error.code === "timeout") return { kind: "unknown", current };
+      if (current && current.status !== "pending") return { kind: "closed", current };
+      throw error;
     } finally {
       this.answering.delete(requestId);
     }

@@ -103,7 +103,7 @@ export async function startFakeServer() {
       };
     }
     const token = authorization?.replace(/^DPoP /, "") ?? "";
-    if (!tokens.has(token) || !checkProof(dpop, request.method ?? "", fake.origin + path, usedIds, token))
+    if (!tokens.has(token) || !checkProof(dpop, request.method ?? "", fake.origin + path.split("?")[0], usedIds, token))
       return refused;
     if (path === "/api/auth/websocket-ticket/rpc") {
       const ticket = randomUUID();
