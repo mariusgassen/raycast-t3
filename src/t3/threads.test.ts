@@ -30,7 +30,7 @@ const listOf = (...threads: unknown[]): ThreadList =>
 const summary = (list: ThreadList) => threadRows(list, NOW).map(({ id, section, status }) => [id, section, status]);
 
 describe("threadRows", () => {
-  it("puts threads that need the user first, then working ones, then the rest, newest first", () => {
+  it("puts threads that need the user first, then active ones, then working ones, newest first", () => {
     const list = listOf(
       thread("old", { latestRunRequestedAt: at(2) }),
       thread("new", { latestRunRequestedAt: at(9) }),
@@ -41,9 +41,9 @@ describe("threadRows", () => {
     expect(summary(list)).toEqual([
       ["approval", "needs-you", "approval"],
       ["question", "needs-you", "input"],
-      ["run", "working", "working"],
       ["new", "active", "ready"],
       ["old", "active", "ready"],
+      ["run", "working", "working"],
     ]);
     const [first, second] = threadRows(list, NOW);
     expect(first?.approval).toEqual({
@@ -79,10 +79,12 @@ describe("threadRows", () => {
     });
   });
 
-  it("hides settled, snoozed and archived threads unless they ask for approval", () => {
+  it("hides snoozed and archived threads unless they ask for approval, and puts settled ones last", () => {
     const snoozed = { snoozedAt: at(5), snoozedUntil: at(120) };
     const list = listOf(
-      thread("settled", { settledOverride: "settled" }),
+      thread("settled-first", { settledOverride: "settled", settledAt: at(8), latestRunCompletedAt: at(7) }),
+      thread("settled-last", { settledOverride: "settled", settledAt: at(9), latestRunCompletedAt: at(1) }),
+      thread("settled-snoozed", { ...snoozed, settledOverride: "settled" }),
       thread("settled-approval", { settledOverride: "settled", ...asking("command") }),
       thread("snoozed", snoozed),
       thread("snoozed-question", { ...snoozed, ...asking("user_input", 2) }),
@@ -90,7 +92,13 @@ describe("threadRows", () => {
       thread("snooze-over", { snoozedAt: at(5), snoozedUntil: at(6) }),
       thread("archived", { archivedAt: at(1), ...asking("command") }),
     );
-    expect(threadRows(list, NOW).map(({ id }) => id)).toEqual(["woken-question", "settled-approval", "snooze-over"]);
+    expect(threadRows(list, NOW).map(({ id, section }) => [id, section])).toEqual([
+      ["woken-question", "needs-you"],
+      ["settled-approval", "needs-you"],
+      ["snooze-over", "active"],
+      ["settled-last", "settled"],
+      ["settled-first", "settled"],
+    ]);
   });
 
   it("shows a subagent's approval on the thread that started it, through every level", () => {

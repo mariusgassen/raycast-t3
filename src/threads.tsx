@@ -22,8 +22,9 @@ import { ConversationAction, RequestActions } from "./thread-actions";
 
 const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
   { id: "needs-you", title: "Needs You" },
-  { id: "working", title: "Working" },
   { id: "active", title: "Active" },
+  { id: "working", title: "Working" },
+  { id: "settled", title: "Settled" },
 ];
 
 export default function Command() {
@@ -98,6 +99,7 @@ function ThreadList({
 }: ConnectionProps & { client: T3Client }) {
   const { phase, rows, hasLoaded, error } = useSyncExternalStore(client.subscribe, client.getState);
   const isReconnecting = phase === "reconnecting";
+  const needsUser = rows.some(({ section }) => section === "needs-you");
 
   const serverActions = (
     <ActionPanel.Section title={pairing.serverName}>
@@ -141,8 +143,9 @@ function ThreadList({
           actions={<ActionPanel>{serverActions}</ActionPanel>}
         />
       )}
+      {/* As in T3, active threads have no title when they come first. */}
       {SECTIONS.map(({ id, title }) => (
-        <List.Section key={id} title={title}>
+        <List.Section key={id} title={id === "active" && !needsUser ? undefined : title}>
           {rows
             .filter(({ section }) => section === id)
             .map((row) => (

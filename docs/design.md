@@ -56,14 +56,16 @@ The extension follows T3's web and iOS apps in wording, status, order of informa
 | Section   | Contents                                                 | Status label and colour                        |
 | --------- | -------------------------------------------------------- | ---------------------------------------------- |
 | Needs you | Waiting for approval or input. Always first              | Approval (amber), Input (indigo)               |
-| Working   | Running, or waiting on subagents and background work     | Working (sky), Waiting (grey)                  |
 | Active    | Everything else that is not settled, snoozed or archived | Done, Failed (red), or none, by T3's own rules |
+| Working   | Running, or waiting on subagents and background work     | Working (sky), Waiting (grey)                  |
+| Settled   | Settled in T3                                            | As above                                       |
 
 - Labels are those of the iOS app. T3 has no "Needs you" section: it keeps such threads in Active. A separate section puts them first, as this extension needs.
-- Newest activity first within a section. T3's pins, groups and manual order are left out for now.
-- Settled and snoozed threads are hidden, unless they wait for an approval.
+- The other sections stand in the order of T3's web app, where active threads come first and have no title.
+- Newest activity first within a section, settled threads by when they were settled. T3's pins, groups and manual order are left out for now.
+- Snoozed threads are hidden, unless they wait for an approval. Of the settled ones the server sends the newest 25; older ones are only in T3 Code.
 - As in T3, a waiting subagent marks its parent thread. The request screen names the subagent.
-- `↵` on an approval opens the request. `↵` on anything else opens the thread in T3 Code: in the paired server's own web app, because the desktop app may not be connected to that server. The desktop app is a separate action.
+- `↵` on an approval or a question opens the request. `↵` on anything else opens the conversation. "Open in Browser" uses the paired server's own web app, because the desktop app may not be connected to that server. The desktop app is a separate action.
 
 **Request.** Follows the iOS approval card, top to bottom:
 
