@@ -1,4 +1,4 @@
-# Design: approve T3 Code requests from Raycast
+# Design: approve, answer and reply to T3 Code threads from Raycast
 
 Status: approved. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 
@@ -10,6 +10,10 @@ Status: approved. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 | `src/threads.tsx`   | The list. Renders the client's state.                                                                                                                                                                                                    |
 | `src/request.tsx`   | One request: full text, reason, warnings, actions.                                                                                                                                                                                       |
 | `src/connection.ts` | Loads and saves the pairing in Raycast storage. React hook that opens the client on mount and closes it on unmount.                                                                                                                      |
+| `src/question.tsx`  | The form for an agent's questions.                                                                                                                                                                                                       |
+| `src/reply.tsx`     | The form for a message to a thread.                                                                                                                                                                                                      |
+| `src/live.tsx`      | What the agent does after a message or an answer, as it happens.                                                                                                                                                                         |
+| `src/drafts.ts`     | Keeps text that was not confirmed as sent in Raycast storage.                                                                                                                                                                            |
 | `src/markdown.ts`   | Shows text from agents without letting it format, link, load images or run out of view.                                                                                                                                                  |
 | `src/t3-app.tsx`    | Opens threads in the desktop app or the browser.                                                                                                                                                                                         |
 | `src/pair.tsx`      | The Connect to Server form.                                                                                                                                                                                                              |
@@ -82,9 +86,9 @@ The extension follows T3's web and iOS apps in wording, status, order of informa
 
 T3 can add "Answer delivery not confirmed" after step 2. That is shown as a failure.
 
-## Proposal: answer questions and reply
+## Answer questions and reply
 
-Status: waiting for approval. Checked in the source of 0.1.17, not against a running server. Nothing here is built yet.
+Status: approved and built. Checked in the source of 0.1.17.
 
 **Question form.** `↵` on a thread with "Input" opens a form, if T3 sent a question. An "Input" that has no question, such as a background task waiting for a sign-in, still opens in the browser. As with approvals, a subagent's question opens from its parent thread and names the subagent.
 
@@ -119,7 +123,7 @@ Status: waiting for approval. Checked in the source of 0.1.17, not against a run
 **Live view.** After a reply or an answered question, a view stays open in which the agent's response appears as it is written.
 
 - Top to bottom: the status, the user's message, the agent's text. Tool calls are one short line each. The reply form shows the agent's last message, so that it is clear what the reply is about. Earlier history stays in T3 Code.
-- `⌘R` replies again. A new question or approval can be opened from here. `Esc` goes back to the list, where the thread shows "Working". The agent does not depend on the view being open.
+- `⌘R` replies again. A new question or approval can be opened from here. `Esc` goes back to where the reply was started. The agent does not depend on the view being open.
 - A queued message shows "Queued" until its turn starts.
 - The client asks `subscribeThread` for `acceptTextDeltas` and places each piece by its `offset`. If a piece is missing, it reads the thread again instead of showing text with a gap. The view redraws a few times per second at most.
 
@@ -131,20 +135,14 @@ Status: waiting for approval. Checked in the source of 0.1.17, not against a run
 
 **When sending fails.** The form stays open with everything typed. Text is also saved in Raycast's storage before sending and deleted once T3 confirms it, so that closing the window does not lose it. After a lost reply the client looks for the message by its ID. If it cannot be found, the user can press Send again. Unchanged text keeps its command ID, which T3 carries out only once, so it cannot arrive twice. Nothing is sent again by itself.
 
-**Open decision: who sent it.** T3 stores two fields with each message:
+**If a question closes first.** An answer that was typed but not sent is kept as a reply draft for the thread, as T3's apps do.
 
-- `createdBy` is always set to `user` by the server for this connection. That is correct.
-- `creationSource` must be `web`, `mobile`, `mcp`, `provider` or `server`. There is no value for other clients. `message.dispatch` is refused without it. Only an answer may leave it out, and the server then stores `web`.
+**Who sent it.** T3 stores two fields with each message:
 
-No T3 screen was found that shows this field for a user's message. It would read like any other message of the user. The field does change behaviour:
+- `createdBy` is always set to `user` by the server for this connection.
+- `creationSource` must be `web`, `mobile`, `mcp`, `provider` or `server`. There is no value for other clients, and `message.dispatch` is refused without one. An answer may leave it out, and the server then stores `web`.
 
-| Value    | Means in T3                   | Effect here                                                                                                                                                                |
-| -------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web`    | T3's web and desktop app      | Everything works as in T3, but the message claims to come from T3's app                                                                                                    |
-| `server` | Created by the T3 Code server | T3 already stores answers to `message` questions this way, with `createdBy: user`. A queue paused by Stop stays paused, and Codex is not told that a user started the turn |
-| `mcp`    | Sent through T3's agent tools | Wrong meaning, and T3 refuses it while a question is open                                                                                                                  |
-
-Recommendation: `server` for replies and answers, stated in the README. It claims no T3 app, and T3 uses the same pair itself. It is still a stand-in. The clean fix is a value for third-party clients, which could be requested from the T3 team.
+The user chose `web`, so that replies behave as in T3's own app: they also resume a queue that Stop has paused. No T3 screen was found that shows this field for a user's message. The connection itself stays listed as "T3 Threads (Raycast)". If T3 adds a value for other clients, use that.
 
 ## Error states
 
@@ -166,14 +164,15 @@ Recommendation: `server` for replies and answers, stated in the README. It claim
 
 ## Tests
 
-Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing, renewal, ordering, unknown fields and types, partial snapshots, streams, acknowledgements, disconnects, expired requests and lost replies. `npm run check` runs it.
+Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing, renewal, ordering, unknown fields and types, partial snapshots, streams, acknowledgements, disconnects, expired requests, lost replies, questions, messages, following a thread and making agent Markdown harmless. `npm run check` runs it.
 
 ## Verified against 0.1.17, read-only
 
-Over loopback and over a T3 Connect hostname: pairing with a key, renewal, refusal of a used code, refusal of the token without its key, the socket and the thread list. Live updates were seen over loopback only.
+Over loopback and over a T3 Connect hostname: pairing with a key, renewal, refusal of a used code, refusal of the token without its key, the socket and the thread list. Live updates were seen over loopback only. With a read-only pairing over loopback: following a working thread and reading an answered question. Text that grows piece by piece was not seen there, only in tests.
 
 ## Not verified yet
 
 - Anything inside Raycast or on macOS. Development happens in a Linux container.
 - A real approval item. None existed on the test server, so its shape comes from the contracts.
+- Sending a message or an answer. Both were only tested against the fake server.
 - Whether links to a subagent's thread open correctly.

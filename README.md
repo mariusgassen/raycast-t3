@@ -2,14 +2,14 @@
 
 Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Code](https://github.com/pingdotgg/t3code) threads. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-**Status:** early. The thread list and approvals are built and tested against a simulated server. They have not been tried in Raycast with a real approval yet.
+**Status:** early. The thread list, approvals, questions and replies are built and tested against a simulated server. Approving, answering and replying have not been tried in Raycast on a real thread yet.
 
 ## Commands
 
-| Command      | What it does                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------- |
-| Threads      | Lists your threads live, those that need you first. Review a request, then approve or decline it. |
-| Open T3 Code | Opens the T3 Code desktop app or brings it to the front.                                          |
+| Command      | What it does                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------- |
+| Threads      | Lists your threads live, those that need you first. Approve or decline requests, answer questions, and reply. |
+| Open T3 Code | Opens the T3 Code desktop app or brings it to the front.                                                      |
 
 ## Requirements
 
@@ -27,9 +27,18 @@ A code from `t3 pair` works as well.
 
 You can set the address in the extension settings, so that it is already filled in.
 
-The pairing lets the extension read your threads and answer approvals **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
+The pairing lets the extension read your threads, answer requests and send messages **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
 
-Not possible yet: replying, answering an agent's questions, starting threads, and using several servers at once. A thread that waits for a question opens in T3 Code.
+## Answer and reply
+
+- `↵` on a thread marked **Input** shows the agent's questions. `⌘↵` sends your answers.
+- `⌘R` on any thread writes a message. If the agent is working, the message joins the running turn. "Send After This Turn" waits instead. While the thread waits for an approval or an answer, the message always waits and the request stays open.
+- After sending, the agent's response appears as it is written. Links in it are shown with their address but cannot be clicked, and images are not loaded.
+- If sending fails, your text is kept.
+
+T3 Code requires each message to name one of its own sources and has none for other clients. Messages from this extension are stored as `web`.
+
+Not possible yet: starting threads, attachments, and using several servers at once.
 
 ## Development
 

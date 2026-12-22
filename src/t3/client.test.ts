@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { outcomeOf, T3Client, type ClientState } from "./client";
+import { outcomeOf, prepareReply, T3Client, type ClientState } from "./client";
 import { openRpc } from "./rpc";
 import { createSocketUrl, decodePairing, pair, pairCommand, type Pairing } from "./session";
 import { startFakeServer, type FakeServer } from "./testing/fake-server";
@@ -379,6 +379,187 @@ describe("respond", () => {
     const answer = target.respond(await target.loadApproval(REF), "accept", () => {});
     await expect(answer).rejects.toMatchObject({ code: "missing-scope" });
     expect(answered()).toHaveLength(0);
+  });
+});
+
+describe("questions", () => {
+  const question = (status = "pending", fields: object = {}) => ({
+    projection: {
+      runtimeRequests: [{ id: "r", kind: "user_input", status, responseCapability: { type: "message" }, ...fields }],
+      turnItems: [
+        { type: "user_input_request", requestId: "r", questions: [{ id: "q", question: "Which?", options: [] }] },
+      ],
+    },
+  });
+  const onDispatch = (dispatch: FakeServer["onRequest"]) => {
+    server.snapshot = question();
+    server.onRequest = (request) => {
+      if (request.tag === "orchestration.subscribeShell") request.chunk(snapshotOf(thread()));
+      else dispatch(request);
+    };
+  };
+
+  it("sends the answers once and leaves the source to T3 Code", async () => {
+    onDispatch(({ succeed }) => succeed({ sequence: 7 }));
+    const target = await live();
+    const request = await target.loadQuestions(REF);
+    expect(await target.answer(request, { q: "This" })).toEqual({ kind: "recorded" });
+    const [sent] = answered();
+    expect(sent?.payload).toMatchObject({
+      type: "runtime-request.respond",
+      threadId: "t",
+      requestId: "r",
+      answers: { q: "This" },
+    });
+    expect(sent?.payload).not.toHaveProperty("creationSource");
+  });
+
+  it("says so when somebody answered first", async () => {
+    onDispatch(({ fail }) => {
+      server.snapshot = question("resolved", { answers: { q: "Other" } });
+      fail({ message: "Runtime request r is resolved." });
+    });
+    const target = await live();
+    const outcome = await target.answer(await target.loadQuestions(REF), { q: "This" });
+    expect(outcome).toMatchObject({ kind: "closed", request: { status: "resolved" } });
+  });
+
+  it.each([
+    ["recorded", "resolved", { answers: { q: "This" } }],
+    ["unknown", "resolved", { answers: { q: "Other" } }],
+    ["unknown", "pending", {}],
+  ])("reports %s after a lost reply when the question is %s", async (kind, status, fields) => {
+    onDispatch(() => {
+      server.snapshot = question(status, fields);
+      server.dropSockets();
+    });
+    const target = await live();
+    expect(await target.answer(await target.loadQuestions(REF), { q: "This" })).toMatchObject({ kind });
+    await until(target, ({ phase }) => phase === "live");
+    expect(answered()).toHaveLength(1);
+  });
+
+  it("dismisses only what the agent does not wait for", async () => {
+    onDispatch(({ succeed }) => succeed({ sequence: 7 }));
+    const target = await live();
+    const request = await target.loadQuestions(REF);
+    expect(await target.dismiss(request)).toEqual({ kind: "recorded" });
+    expect(answered()).toMatchObject([{ payload: { type: "thread.user-input.dismiss", requestId: "r" } }]);
+    await expect(target.dismiss({ ...request, canDismiss: false })).rejects.toThrow();
+    expect(answered()).toHaveLength(1);
+  });
+});
+
+describe("send", () => {
+  const reply = prepareReply("t", "Hello");
+  const onDispatch = (dispatch: FakeServer["onRequest"]) => {
+    server.onRequest = (request) => {
+      if (request.tag === "orchestration.subscribeShell") request.chunk(snapshotOf(thread()));
+      else dispatch(request);
+    };
+  };
+
+  it.each([
+    ["auto", { deliveryIntent: "auto", dispatchMode: { type: "start_immediately" } }],
+    ["queue", { dispatchMode: { type: "queue_after_active" } }],
+  ] as const)("sends a message in %s mode with all fields T3 Code requires", async (mode, fields) => {
+    onDispatch(({ succeed }) => succeed({ sequence: 7 }));
+    const target = await live();
+    expect(await target.send(reply, mode)).toBe("accepted");
+    expect(answered().map(({ payload }) => payload)).toEqual([
+      {
+        type: "message.dispatch",
+        threadId: "t",
+        text: "Hello",
+        messageId: reply.messageId,
+        commandId: reply.commandId,
+        attachments: [],
+        createdBy: "user",
+        creationSource: "web",
+        ...fields,
+      },
+    ]);
+  });
+
+  it.each([
+    ["accepted", [{ id: reply.messageId, role: "user", text: "Hello" }]],
+    ["unknown", []],
+  ])("looks for the message after a lost reply: %s", async (result, messages) => {
+    onDispatch(() => {
+      server.snapshot = { projection: { messages } };
+      server.dropSockets();
+    });
+    const target = await live();
+    expect(await target.send(reply, "auto")).toBe(result);
+    await until(target, ({ phase }) => phase === "live");
+    expect(answered()).toHaveLength(1);
+  });
+
+  it("passes on a refusal, and sends nothing empty, read-only or while disconnected", async () => {
+    onDispatch(({ fail }) => fail({ message: "Thread t is deleted." }));
+    const target = await live();
+    await expect(target.send(reply, "auto")).rejects.toMatchObject({ message: "Thread t is deleted." });
+    await expect(target.send({ ...reply, text: " " }, "auto")).rejects.toMatchObject({ code: "invalid-input" });
+    server.intercept = () => ({ status: 503 });
+    server.dropSockets();
+    await until(target, ({ phase }) => phase === "reconnecting");
+    await expect(target.send(reply, "auto")).rejects.toMatchObject({ code: "disconnected" });
+    expect(answered()).toHaveLength(1);
+  });
+
+  it("keeps the IDs for the same text only", () => {
+    expect(prepareReply("t", "Hello", reply)).toBe(reply);
+    expect(prepareReply("t", "Hello!", reply).commandId).not.toBe(reply.commandId);
+    expect(prepareReply("t2", "Hello", reply).messageId).not.toBe(reply.messageId);
+  });
+});
+
+describe("follow", () => {
+  const snapshot = (text: string, snapshotSequence: number) => ({
+    snapshotSequence,
+    projection: { messages: [{ id: "m", role: "assistant", text, streaming: true }] },
+  });
+  const delta = (offset: number, chunk: string, sequence: number) => ({
+    kind: "text-delta",
+    target: "message",
+    id: "m",
+    offset,
+    chunk,
+    sequence,
+  });
+
+  it("follows the text, and reads the thread again after a gap or a lost connection", async () => {
+    server.snapshot = snapshot("Hel", 5);
+    let push: (...values: unknown[]) => void = () => {};
+    const watched = () => server.rpcRequests.filter(({ tag }) => tag === "orchestration.subscribeThread");
+    server.onRequest = ({ tag, chunk }) => {
+      if (tag === "orchestration.subscribeShell") chunk(snapshotOf(thread()));
+      else push = chunk;
+    };
+    const target = await live();
+    let text: string | undefined;
+    const stop = target.follow("t", ({ messages }) => (text = messages.get("m")?.text), vi.fn());
+    await vi.waitFor(() => expect(watched()).toHaveLength(1));
+    expect(watched()[0]?.payload).toMatchObject({ threadId: "t", afterSequence: 5, acceptTextDeltas: true });
+    push(delta(3, "lo", 6));
+    await vi.waitFor(() => expect(text).toBe("Hello"));
+
+    server.snapshot = snapshot("Hello wor", 8);
+    push(delta(8, "r", 8));
+    await vi.waitFor(() => expect(watched()).toHaveLength(2));
+    push(delta(9, "ld", 9));
+    await vi.waitFor(() => expect(text).toBe("Hello world"));
+
+    server.snapshot = snapshot("Hello world!", 10);
+    server.dropSockets();
+    await vi.waitFor(() => expect(text).toBe("Hello world!"));
+    await vi.waitFor(() => expect(watched()).toHaveLength(3));
+
+    stop();
+    await vi.waitFor(() => expect(server.frames.at(-1)?._tag).toBe("Interrupt"));
+    push(delta(12, "?", 11));
+    await vi.waitFor(() => expect(server.frames.at(-1)?._tag).toBe("Ack"));
+    expect(text).toBe("Hello world!");
   });
 });
 

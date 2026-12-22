@@ -110,6 +110,7 @@ describe("threadRows", () => {
       ["parent", "working", "working"],
     ]);
     expect(summary(listOf(thread("parent"), child))).toEqual([["parent", "needs-you", "input"]]);
+    expect(threadRows(listOf(thread("parent"), child))[0]?.question).toMatchObject({ threadId: "child" });
   });
 
   it("ignores what a finished subagent once asked, and shows an asking one whose parent is absent", () => {

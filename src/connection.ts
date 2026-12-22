@@ -1,5 +1,6 @@
 import { LocalStorage } from "@raycast/api";
 import { useEffect, useState } from "react";
+import { removeDrafts } from "./drafts";
 import { decodePairing, T3Client, type Pairing } from "./t3";
 
 // Each pairing has its own entry, so that more servers can follow. One is active for now.
@@ -22,12 +23,16 @@ export async function savePairing(pairing: Pairing) {
   await LocalStorage.setItem(pairingKey(pairing.environmentId), JSON.stringify(pairing));
   await LocalStorage.setItem(ACTIVE_KEY, pairing.environmentId);
   // A replaced server can no longer be reached from the extension, so its secret must not stay behind.
-  if (previous && previous !== pairing.environmentId) await LocalStorage.removeItem(pairingKey(previous));
+  if (previous && previous !== pairing.environmentId) {
+    await LocalStorage.removeItem(pairingKey(previous));
+    await removeDrafts(previous);
+  }
 }
 
 export async function removePairing({ environmentId }: Pairing) {
   await LocalStorage.removeItem(pairingKey(environmentId));
   await LocalStorage.removeItem(ACTIVE_KEY);
+  await removeDrafts(environmentId);
 }
 
 /** Stores a renewed token, unless the server was disconnected or paired again in the meantime. */

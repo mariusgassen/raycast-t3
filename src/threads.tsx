@@ -15,10 +15,10 @@ import { showFailureToast, usePromise } from "@raycast/utils";
 import { useState, useSyncExternalStore } from "react";
 import { loadPairing, removePairing, useClient } from "./connection";
 import { PairForm } from "./pair";
-import { RequestDetail } from "./request";
 import { STATUS_TAGS } from "./status";
 import type { Pairing, T3Client, ThreadRow, ThreadSection } from "./t3";
 import { OpenThreadActions } from "./t3-app";
+import { ReplyAction, RequestActions } from "./thread-actions";
 
 const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
   { id: "needs-you", title: "Needs You" },
@@ -172,14 +172,9 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
       accessories={[...(tag ? [{ tag }] : []), ...(row.activeAt ? [{ date: new Date(row.activeAt) }] : [])]}
       actions={
         <ActionPanel>
-          {row.approval && (
-            <Action.Push
-              title="Review Request"
-              icon={Icon.Eye}
-              target={<RequestDetail client={client} request={row.approval} row={row} pairing={pairing} />}
-            />
-          )}
+          <RequestActions client={client} row={row} pairing={pairing} />
           <OpenThreadActions pairing={pairing} threadId={row.id} />
+          <ReplyAction client={client} row={row} pairing={pairing} />
           {serverActions}
         </ActionPanel>
       }

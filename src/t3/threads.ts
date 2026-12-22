@@ -51,6 +51,8 @@ export interface ThreadRow {
   readonly activeAt: number;
   /** The approval to open. It can belong to a subagent of this thread. */
   readonly approval: RequestRef | undefined;
+  /** The question to answer. It can belong to a subagent of this thread. */
+  readonly question: RequestRef | undefined;
 }
 
 export const EMPTY_THREAD_LIST: ThreadList = { threads: new Map(), projects: new Map() };
@@ -159,11 +161,15 @@ const isLive = ({ activity, status = "" }: ThreadShell) =>
 
 const asksApproval = ({ request }: ThreadShell) =>
   request !== undefined && request.kind !== "user_input" && request.kind !== "auth_refresh";
-const asksInput = ({ request, needsUserAction }: ThreadShell) => request?.kind === "user_input" || needsUserAction;
+const asksQuestion = ({ request }: ThreadShell) => request?.kind === "user_input";
+const asksInput = (thread: ThreadShell) => asksQuestion(thread) || thread.needsUserAction;
+const requestOf = (thread: ThreadShell | undefined): RequestRef | undefined =>
+  thread?.request && { threadId: thread.id, threadTitle: thread.title, requestId: thread.request.id };
 
 interface Ask {
   readonly approvalFrom?: ThreadShell;
   readonly input?: boolean;
+  readonly questionFrom?: ThreadShell;
 }
 
 /** What each thread's live subagents and side chats ask, passed up to the thread the list shows. */
@@ -181,7 +187,13 @@ function asksOfChildren(threads: ThreadList["threads"]): Map<string, Ask> {
       if (!isApproval && !child.isSideChat && isLive(parent)) break;
       seen.add(parent.id);
       const ask = asks.get(parent.id);
-      asks.set(parent.id, isApproval ? { ...ask, approvalFrom: ask?.approvalFrom ?? child } : { ...ask, input: true });
+      const questionFrom = ask?.questionFrom ?? (asksQuestion(child) ? child : undefined);
+      asks.set(
+        parent.id,
+        isApproval
+          ? { ...ask, approvalFrom: ask?.approvalFrom ?? child }
+          : { ...ask, input: true, ...(questionFrom && { questionFrom }) },
+      );
       next = parent;
     }
   }
@@ -247,7 +259,8 @@ export function threadRows({ threads, projects }: ThreadList, now = Date.now()):
       section: SECTION_OF[status],
       status,
       activeAt: Math.max(thread.activeAt, asker?.request?.createdAt ?? 0),
-      approval: asker?.request && { threadId: asker.id, threadTitle: asker.title, requestId: asker.request.id },
+      approval: requestOf(asker),
+      question: requestOf(asksQuestion(thread) ? thread : ask.questionFrom),
     });
   }
   return rows.sort(
