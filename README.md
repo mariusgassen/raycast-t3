@@ -25,7 +25,7 @@ Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Co
 
 A code from `t3 pair` works as well.
 
-You can also enter the address and code in the extension settings. The next time you open **Threads**, it connects and replaces the previous server.
+You can set the address in the extension settings, so that it is already filled in.
 
 The pairing lets the extension read your threads and answer approvals **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
 

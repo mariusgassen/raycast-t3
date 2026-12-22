@@ -4,6 +4,7 @@ import {
   Alert,
   Color,
   confirmAlert,
+  getPreferenceValues,
   Icon,
   List,
   openExtensionPreferences,
@@ -12,7 +13,7 @@ import {
 } from "@raycast/api";
 import { showFailureToast, usePromise } from "@raycast/utils";
 import { useState, useSyncExternalStore } from "react";
-import { loadConnection, removePairing, useClient } from "./connection";
+import { loadPairing, removePairing, useClient } from "./connection";
 import { PairForm } from "./pair";
 import { RequestDetail } from "./request";
 import { STATUS_TAGS } from "./status";
@@ -26,7 +27,7 @@ const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
 ];
 
 export default function Command() {
-  const { data, isLoading, error, revalidate, mutate } = usePromise(loadConnection);
+  const { data: pairing, isLoading, error, revalidate, mutate } = usePromise(loadPairing);
   const [isChanging, setIsChanging] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -37,14 +38,11 @@ export default function Command() {
       </List>
     );
   }
-  if (!data) return <List isLoading={isLoading} />;
-  const { pairing, configuration } = data;
-  // A new code in the settings replaces the current connection.
-  if (!pairing || isChanging || configuration.code) {
+  if (isLoading && !pairing) return <List isLoading />;
+  if (!pairing || isChanging) {
     return (
       <PairForm
-        address={(!configuration.code && pairing?.origin) || configuration.address}
-        configuredCode={configuration.code}
+        address={getPreferenceValues<Preferences>().server || pairing?.origin || ""}
         onPaired={() => {
           setIsChanging(false);
           revalidate();

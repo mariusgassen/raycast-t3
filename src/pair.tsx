@@ -11,22 +11,19 @@ import {
   Toast,
 } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
-import { useEffect, useRef, useState } from "react";
-import { markConfiguredCodeUsed, savePairing } from "./connection";
+import { useState } from "react";
+import { savePairing } from "./connection";
 import { pair, pairCommand, parsePairingInput, readPastedLink, T3Error, transportOf, type Pairing } from "./t3";
 
 interface Props {
   readonly address: string;
-  /** From the extension settings. It is used at once. */
-  readonly configuredCode?: string;
   readonly onPaired: (pairing: Pairing) => void;
 }
 
-export function PairForm({ address: initialAddress, configuredCode, onPaired }: Props) {
+export function PairForm({ address: initialAddress, onPaired }: Props) {
   const [isLoading, setIsLoading] = useState(false);
   const [address, setAddress] = useState(initialAddress);
-  const [code, setCode] = useState(configuredCode ?? "");
-  const hasStarted = useRef(false);
+  const [code, setCode] = useState("");
 
   /** Fills in both fields when a pairing link is pasted into either. */
   function change(previous: string, next: string, setField: (value: string) => void) {
@@ -53,12 +50,8 @@ export function PairForm({ address: initialAddress, configuredCode, onPaired }: 
       const pairing = await pair(target);
       await savePairing(pairing);
       await showToast({ style: Toast.Style.Success, title: `Connected to ${pairing.serverName}` });
-      if (configuredCode && code === configuredCode) await markConfiguredCodeUsed(code);
       onPaired(pairing);
     } catch (error) {
-      if (configuredCode && code === configuredCode && error instanceof T3Error && error.code === "code-rejected") {
-        await markConfiguredCodeUsed(code);
-      }
       // Only this module's own messages are known to be free of secrets.
       const message = error instanceof T3Error ? error.message : "Something unexpected went wrong. Try again.";
       await showFailureToast(message, { title: "Could not connect" });
@@ -66,13 +59,6 @@ export function PairForm({ address: initialAddress, configuredCode, onPaired }: 
       setIsLoading(false);
     }
   }
-
-  useEffect(() => {
-    if (!configuredCode || hasStarted.current) return;
-    hasStarted.current = true;
-    void connect();
-    // Runs once, with the values the form starts with.
-  }, []);
 
   // Raycast's own copy action would close the window, and with it this form.
   async function copy(text: string) {

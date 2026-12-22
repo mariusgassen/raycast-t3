@@ -28,7 +28,7 @@ The extension connects to any reachable T3 Code server. It needs no T3 Code inst
 
 A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects and has an empty thread list. It must never replace the threads.
 
-**Extension settings.** Address, link and code can also be set there. An unused code is spent when Threads opens and replaces the current pairing. Extensions cannot clear their settings, so a hash of the used code is kept to recognize it. The token itself never goes into the settings.
+**Extension settings.** Only the address, which fills in the form. A code works once and needs an answer on whether it worked, which settings cannot give.
 
 **T3 Connect.** A server's T3 Connect hostname works with a pairing code, so machines behind it are reachable now. Signing in with a T3 Connect account is not included: the relay accepts only the client IDs `t3-web` and `t3-mobile`, and an unofficial client must not pose as either. It needs a client ID from the T3 team.
 
