@@ -14,8 +14,8 @@
   ],
   "commands": [
     {
-      "name": "inbox",
-      "title": "Inbox",
+      "name": "threads",
+      "title": "Threads",
       "description": "See which T3 Code threads need you, and approve or decline what their agents ask.",
       "mode": "view"
     },

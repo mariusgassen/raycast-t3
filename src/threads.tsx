@@ -74,10 +74,16 @@ interface ConnectionProps {
 
 function Connected({ attempt, ...props }: ConnectionProps & { attempt: number }) {
   const client = useClient(props.pairing, attempt);
-  return client ? <Inbox client={client} {...props} /> : <List isLoading />;
+  return client ? <ThreadList client={client} {...props} /> : <List isLoading />;
 }
 
-function Inbox({ client, pairing, onRetry, onChangeServer, onDisconnect }: ConnectionProps & { client: T3Client }) {
+function ThreadList({
+  client,
+  pairing,
+  onRetry,
+  onChangeServer,
+  onDisconnect,
+}: ConnectionProps & { client: T3Client }) {
   const { phase, rows, hasLoaded, error } = useSyncExternalStore(client.subscribe, client.getState);
   const isReconnecting = phase === "reconnecting";
 
@@ -93,7 +99,7 @@ function Inbox({ client, pairing, onRetry, onChangeServer, onDisconnect }: Conne
   if (error && (phase === "stopped" || !hasLoaded)) {
     const needsPairing = error.code === "unauthorized" || error.code === "wrong-server";
     return (
-      <List isLoading={isReconnecting} navigationTitle="Inbox">
+      <List isLoading={isReconnecting} navigationTitle="Threads">
         <List.EmptyView
           icon={Icon.Warning}
           title={isReconnecting ? `Trying to reach ${pairing.serverName}` : `Not connected to ${pairing.serverName}`}
@@ -112,7 +118,7 @@ function Inbox({ client, pairing, onRetry, onChangeServer, onDisconnect }: Conne
   return (
     <List
       isLoading={phase !== "live"}
-      navigationTitle={isReconnecting ? "Inbox (reconnecting…)" : "Inbox"}
+      navigationTitle={isReconnecting ? "Threads (reconnecting…)" : "Threads"}
       searchBarPlaceholder={isReconnecting ? "Connection lost. This list may be out of date." : "Search threads"}
     >
       {hasLoaded && (

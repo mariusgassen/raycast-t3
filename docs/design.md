@@ -7,7 +7,7 @@ Status: approved. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 | Path                | Responsibility                                                                                                                                                                                                                           |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/t3/`           | All T3 knowledge: pairing, key proofs, renewal, RPC, decoding, thread ordering, responding. ESLint blocks Raycast imports here. No new runtime dependency. Exports one client with typed states; the rest of the app sees no wire types. |
-| `src/inbox.tsx`     | The list. Renders the client's state.                                                                                                                                                                                                    |
+| `src/threads.tsx`   | The list. Renders the client's state.                                                                                                                                                                                                    |
 | `src/request.tsx`   | One request: full text, reason, warnings, actions.                                                                                                                                                                                       |
 | `src/connection.ts` | Loads and saves the pairing in Raycast storage. React hook that opens the client on mount and closes it on unmount.                                                                                                                      |
 | `src/markdown.ts`   | Shows text from agents without letting it format, link, load images or run out of view.                                                                                                                                                  |
@@ -45,7 +45,7 @@ A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects 
 
 The extension follows T3's web and iOS apps in wording, status, order of information and rules, using Raycast's own components. It uses no T3 logos.
 
-**Inbox.** One row per thread: title, project, status, time.
+**Threads.** One row per thread: title, project, status, time.
 
 | Section   | Contents                                                 | Status label and colour                        |
 | --------- | -------------------------------------------------------- | ---------------------------------------------- |

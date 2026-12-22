@@ -2,13 +2,13 @@
 
 Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Code](https://github.com/pingdotgg/t3code) threads. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-**Status:** early. The inbox and approvals are built and tested against a simulated server. They have not been tried in Raycast with a real approval yet.
+**Status:** early. The thread list and approvals are built and tested against a simulated server. They have not been tried in Raycast with a real approval yet.
 
 ## Commands
 
 | Command      | What it does                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------- |
-| Inbox        | Lists your threads live, those that need you first. Review a request, then approve or decline it. |
+| Threads      | Lists your threads live, those that need you first. Review a request, then approve or decline it. |
 | Open T3 Code | Opens the T3 Code desktop app or brings it to the front.                                          |
 
 ## Requirements
@@ -25,7 +25,7 @@ Run this where your T3 Code server runs:
 t3 pair --scope orchestration:read --scope orchestration:operate --label "Raycast (unofficial)"
 ```
 
-Open **Inbox** in Raycast and enter the server's address and the code, or paste the pairing link. The code works once, for 5 minutes. A T3 Connect hostname works too.
+Open **Threads** in Raycast and enter the server's address and the code, or paste the pairing link. The code works once, for 5 minutes. A T3 Connect hostname works too.
 
 In a container or behind a reverse proxy, `t3 pair` prints an internal address, because it only knows the server's own network. Enter the address you open T3 Code with and the printed token instead, or create a link with the right address:
 
