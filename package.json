@@ -20,6 +20,12 @@
       "mode": "view"
     },
     {
+      "name": "new-thread",
+      "title": "New Thread",
+      "description": "Start a T3 Code thread with the project, model and reasoning you choose.",
+      "mode": "view"
+    },
+    {
       "name": "open-app",
       "title": "Open T3 Code",
       "description": "Open the T3 Code desktop app, or bring it to the front.",

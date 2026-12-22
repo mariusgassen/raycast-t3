@@ -138,13 +138,13 @@ describe("threadRows", () => {
   it("tells the model and the pull requests of a thread", () => {
     const list = listOf(
       thread("a", {
-        modelSelection: { instanceId: "claude", model: "claude-opus-5-6" },
+        modelSelection: { instanceId: "claude", model: "claude-opus-5-6", options: [{ id: "effort", value: "high" }] },
         pullRequests: [{ number: 4, source: "agent", snapshot: { state: "merged", title: "Fix" } }],
       }),
       thread("b", { modelSelection: "damaged", latestRunRequestedAt: at(0) }),
     );
     expect(threadRows(list, NOW)).toMatchObject([
-      { model: "Opus 5.6", pullRequests: [{ number: 4, state: "merged", title: "Fix" }] },
+      { model: "Opus 5.6", reasoning: "high", pullRequests: [{ number: 4, state: "merged", title: "Fix" }] },
       { model: undefined, pullRequests: [] },
     ]);
   });
@@ -250,7 +250,7 @@ describe("applyShellItem", () => {
       snapshot: { threads: [], projects: [{ id: "p", title: "Renamed" }] },
     });
     expect(ids(next)).toEqual(["a", "b"]);
-    expect(next.projects.get("p")).toBe("Renamed");
+    expect(next.projects.get("p")?.title).toBe("Renamed");
   });
 
   it("applies updates and removals", () => {

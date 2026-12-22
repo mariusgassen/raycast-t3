@@ -1,11 +1,27 @@
 import { LocalStorage } from "@raycast/api";
-import type { AnswerDraft, Reply } from "./t3";
+import type { AnswerDraft, Launch, LaunchChoices, ModelSelection, Reply } from "./t3";
 
 /** Text that was not confirmed as sent. `reply` is set once it may have left this Mac. */
 export interface ReplyDraft {
   readonly text: string;
   readonly reply?: Reply;
 }
+
+/** A new thread that was not started yet. `launch` is set once it may have left this Mac. */
+export interface LaunchDraft {
+  readonly text: string;
+  readonly projectId?: string | undefined;
+  readonly choices: LaunchChoices;
+  readonly launch?: Launch | undefined;
+}
+
+/** What the last new thread used. */
+export interface LastLaunch {
+  readonly projectId: string;
+  readonly selection: ModelSelection;
+}
+
+type Stored = ReplyDraft | QuestionDraft | LaunchDraft | LastLaunch;
 
 export type QuestionDraft = readonly (readonly [questionId: string, draft: AnswerDraft])[];
 
@@ -14,7 +30,11 @@ export const replyDraftKey = (environmentId: string, threadId: string) => `${pre
 export const questionDraftKey = (environmentId: string, requestId: string) =>
   `${prefix(environmentId)}question:${requestId}`;
 
-export async function loadDraft<T extends ReplyDraft | QuestionDraft>(key: string): Promise<T | undefined> {
+export const launchDraftKey = (environmentId: string) => `${prefix(environmentId)}new-thread`;
+/** Kept with the drafts, so that it goes when the server is disconnected. */
+export const lastLaunchKey = (environmentId: string) => `${prefix(environmentId)}last-launch`;
+
+export async function loadDraft<T extends Stored>(key: string): Promise<T | undefined> {
   const stored = await LocalStorage.getItem<string>(key);
   try {
     return stored ? (JSON.parse(stored) as T) : undefined;
@@ -23,8 +43,7 @@ export async function loadDraft<T extends ReplyDraft | QuestionDraft>(key: strin
   }
 }
 
-export const saveDraft = (key: string, draft: ReplyDraft | QuestionDraft) =>
-  LocalStorage.setItem(key, JSON.stringify(draft));
+export const saveDraft = (key: string, draft: Stored) => LocalStorage.setItem(key, JSON.stringify(draft));
 
 export const removeDraft = (key: string) => LocalStorage.removeItem(key);
 

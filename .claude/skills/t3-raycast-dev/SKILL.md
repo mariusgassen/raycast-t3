@@ -37,7 +37,7 @@ Read `README.md` and `docs/design.md` first. The design wins where this file is 
 
 Build these only when asked, each with its own design:
 
-1. `new-thread`: machine, project or worktree, provider and prompt.
+1. Settings of an existing thread: model, reasoning, mode and access. Then pull request actions.
 2. `menubar-status`: a count of waiting threads. Raycast runs it at intervals, so it is not live.
 3. AI tools with `@thread` mentions.
 4. Several servers at once.

@@ -157,6 +157,18 @@ Status: approved and built. Checked in the source of 0.1.17.
 
 The user chose `web`, so that replies behave as in T3's own app: they also resume a queue that Stop has paused. No T3 screen was found that shows this field for a user's message. The connection itself stays listed as "T3 Threads (Raycast)". If T3 adds a value for other clients, use that.
 
+## New thread
+
+Status: approved and built. A command of its own, and `⌘N` in the list. Both show the same form.
+
+- Projects come from the thread list, those with the newest activity first. Models, their options and the defaults come from `server.getConfig`, branches from `vcs.listRefs`. The pairing's two scopes are enough.
+- Only providers that are ready are offered, without models hidden in T3 and in the user's order there.
+- A model's options are drawn from its descriptors, so new ones need no change here. An option with a single choice is left out. So is "Ultrathink", because T3's apps write it into the prompt instead of sending it.
+- Defaults follow T3's order: the project's setting, the server's, the last used model, then the provider's. Only options that somebody set are sent. A mode the provider does not support becomes its most careful one, as in T3.
+- T3 keeps a project that was just created by name in its own checkout until its first thread. This form shows the general default instead.
+- `orchestration.launchThread` runs with fixed IDs. After a lost reply the client looks for the thread, and an unchanged form keeps its IDs, so it cannot start twice. The whole form is saved as it changes and deleted once T3 has the thread.
+- `creationSource` is `web`, for the reasons under "Who sent it".
+
 ## Settings
 
 Status: approved and built. The names and values are those of T3's `ClientSettingsSchema` where it has them. T3 keeps these in each client, so this extension has its own. T3's defaults are the defaults.
@@ -200,9 +212,10 @@ Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing
 
 Over loopback and over a T3 Connect hostname: pairing with a key, renewal, refusal of a used code, refusal of the token without its key, the socket and the thread list. Live updates were seen over loopback only. With a read-only pairing over loopback: following a working thread, loading older messages and reading an answered question. Text that grows piece by piece was not seen there, only in tests.
 
+In a test project: starting threads in the checkout and in a worktree with a chosen model and reasoning, sending the same launch twice, and settling a thread and taking it back.
+
 ## Not verified yet
 
 - Approvals and settling inside Raycast. Development happens in a Linux container, so only the user can try it there. The conversation, replies and the thread list were tried.
 - A real approval item. None existed on the test server, so its shape comes from the contracts.
-- Settling a thread. It was only tested against the fake server.
 - Whether links to a subagent's thread open correctly.

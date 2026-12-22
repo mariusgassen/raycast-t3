@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { outcomeOf, prepareReply, T3Client, type ClientState, replyModes } from "./client";
+import { prepareLaunch, resolveLaunch } from "./launch";
 import { openRpc } from "./rpc";
 import { createSocketUrl, decodePairing, pair, pairCommand, type Pairing } from "./session";
 import { startFakeServer, type FakeServer } from "./testing/fake-server";
@@ -511,6 +512,52 @@ describe("send", () => {
     expect(prepareReply("t", "Hello", reply)).toBe(reply);
     expect(prepareReply("t", "Hello!", reply).commandId).not.toBe(reply.commandId);
     expect(prepareReply("t2", "Hello", reply).messageId).not.toBe(reply.messageId);
+  });
+});
+
+describe("launch", () => {
+  const model = { slug: "m", name: "M", capabilities: { optionDescriptors: [] } };
+  const provider = { instanceId: "a", enabled: true, installed: true, models: [model] };
+  const start = async (onLaunch: (request: Parameters<FakeServer["onRequest"]>[0]) => void) => {
+    server.onRequest = (request) => {
+      if (request.tag === "orchestration.subscribeShell") {
+        const projects = [
+          { id: "old", title: "Old", archivedAt: "2026-01-01T00:00:00.000Z" },
+          { id: "p", title: "P" },
+        ];
+        request.chunk({ kind: "snapshot", snapshot: { threads: [], projects } });
+      } else if (request.tag === "server.getConfig") request.succeed({ providers: [provider] });
+      else if (request.tag === "orchestration.launchThread") onLaunch(request);
+    };
+    const target = connect(await pair({ origin: server.origin, code: "CODE" }));
+    await until(target, ({ phase }) => phase === "live");
+    const { projects } = target.getState();
+    expect(projects.map(({ id }) => id)).toEqual(["p"]);
+    const [project] = projects;
+    const setup = project && resolveLaunch(await target.loadLaunchOptions(), project, {});
+    if (!setup) throw new Error("Nothing to launch.");
+    return { target, launch: prepareLaunch("p", "Hello", setup) };
+  };
+
+  it("starts a thread with the server's options", async () => {
+    const { target, launch } = await start(({ succeed }) => succeed({ threadId: "new" }));
+    expect(await target.launch(launch)).toBe("accepted");
+    const { payload } = server.rpcRequests.find(({ tag }) => tag === "orchestration.launchThread") ?? {};
+    expect(payload).toMatchObject({ projectId: "p", threadId: launch.threadId, modelSelection: { model: "m" } });
+  });
+
+  it("passes on a refusal", async () => {
+    const { target, launch } = await start(({ fail }) => fail({ message: "No such project." }));
+    await expect(target.launch(launch)).rejects.toMatchObject({ code: "rejected", message: "No such project." });
+  });
+
+  it("looks for the thread after a lost reply", async () => {
+    const lost = await start(({ socket }) => socket.terminate());
+    server.snapshot = { projection: { messages: [] } };
+    expect(await lost.target.launch(lost.launch)).toBe("unknown");
+    await until(lost.target, ({ phase }) => phase === "live");
+    server.snapshot = { projection: { messages: [{ id: lost.launch.messageId, role: "user", text: "Hello" }] } };
+    expect(await lost.target.launch(lost.launch)).toBe("accepted");
   });
 });
 
