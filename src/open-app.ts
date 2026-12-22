@@ -1,11 +1,10 @@
-import { getApplications, open } from "@raycast/api";
+import { open } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
-
-const T3_CODE_BUNDLE_ID = "com.t3tools.t3code";
+import { findDesktopApp } from "./t3-app";
 
 export default async function Command() {
   try {
-    const app = (await getApplications()).find(({ bundleId }) => bundleId === T3_CODE_BUNDLE_ID);
+    const app = await findDesktopApp();
     if (!app) throw new Error("Install the desktop app from t3.codes, then try again.");
     await open(app.path);
   } catch (error) {

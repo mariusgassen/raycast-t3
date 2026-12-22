@@ -14,6 +14,12 @@
   ],
   "commands": [
     {
+      "name": "inbox",
+      "title": "Inbox",
+      "description": "See which T3 Code threads need you, and approve or decline what their agents ask.",
+      "mode": "view"
+    },
+    {
       "name": "open-app",
       "title": "Open T3 Code",
       "description": "Open the T3 Code desktop app, or bring it to the front.",

@@ -1,0 +1,171 @@
+import { Action, ActionPanel, Alert, Color, confirmAlert, Icon, List, showToast, Toast } from "@raycast/api";
+import { showFailureToast, usePromise } from "@raycast/utils";
+import { useState, useSyncExternalStore } from "react";
+import { loadPairing, removePairing, useClient } from "./connection";
+import { PairForm } from "./pair";
+import { RequestDetail } from "./request";
+import { STATUS_TAGS } from "./status";
+import type { Pairing, T3Client, ThreadRow, ThreadSection } from "./t3";
+import { OpenThreadActions } from "./t3-app";
+
+const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
+  { id: "needs-you", title: "Needs You" },
+  { id: "working", title: "Working" },
+  { id: "active", title: "Active" },
+];
+
+export default function Command() {
+  const { data: pairing, isLoading, error, revalidate, mutate } = usePromise(loadPairing);
+  const [isChanging, setIsChanging] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  if (error) {
+    return (
+      <List>
+        <List.EmptyView icon={Icon.Warning} title="Could not read the saved connection" description={error.message} />
+      </List>
+    );
+  }
+  if (isLoading && !pairing) return <List isLoading />;
+  if (!pairing || isChanging) {
+    return (
+      <PairForm
+        origin={pairing?.origin}
+        onPaired={() => {
+          setIsChanging(false);
+          revalidate();
+        }}
+      />
+    );
+  }
+
+  async function disconnect(current: Pairing) {
+    const isConfirmed = await confirmAlert({
+      title: `Disconnect from ${current.serverName}?`,
+      message: "This deletes the access saved on this Mac. To revoke it, use Settings, Sharing & access in T3 Code.",
+      primaryAction: { title: "Disconnect", style: Alert.ActionStyle.Destructive },
+    });
+    if (!isConfirmed) return;
+    try {
+      await mutate(removePairing(current));
+      await showToast({ style: Toast.Style.Success, title: "Disconnected" });
+    } catch (cause) {
+      await showFailureToast(cause, { title: "Could not disconnect" });
+    }
+  }
+
+  return (
+    <Connected
+      pairing={pairing}
+      attempt={attempt}
+      onRetry={() => setAttempt(attempt + 1)}
+      onChangeServer={() => setIsChanging(true)}
+      onDisconnect={() => disconnect(pairing)}
+    />
+  );
+}
+
+interface ConnectionProps {
+  readonly pairing: Pairing;
+  readonly onRetry: () => void;
+  readonly onChangeServer: () => void;
+  readonly onDisconnect: () => void;
+}
+
+function Connected({ attempt, ...props }: ConnectionProps & { attempt: number }) {
+  const client = useClient(props.pairing, attempt);
+  return client ? <Inbox client={client} {...props} /> : <List isLoading />;
+}
+
+function Inbox({ client, pairing, onRetry, onChangeServer, onDisconnect }: ConnectionProps & { client: T3Client }) {
+  const { phase, rows, hasLoaded, error } = useSyncExternalStore(client.subscribe, client.getState);
+  const isReconnecting = phase === "reconnecting";
+
+  const serverActions = (
+    <ActionPanel.Section title={pairing.serverName}>
+      {phase !== "live" && <Action title="Retry Now" icon={Icon.ArrowClockwise} onAction={onRetry} />}
+      <Action title="Change Server" icon={Icon.Link} onAction={onChangeServer} />
+      <Action title="Disconnect" icon={Icon.Eject} style={Action.Style.Destructive} onAction={onDisconnect} />
+    </ActionPanel.Section>
+  );
+
+  // Without a working connection the old rows would only mislead, unless it is about to come back.
+  if (error && (phase === "stopped" || !hasLoaded)) {
+    const needsPairing = error.code === "unauthorized" || error.code === "wrong-server";
+    return (
+      <List isLoading={isReconnecting} navigationTitle="Inbox">
+        <List.EmptyView
+          icon={Icon.Warning}
+          title={isReconnecting ? `Trying to reach ${pairing.serverName}` : `Not connected to ${pairing.serverName}`}
+          description={error.message}
+          actions={
+            <ActionPanel>
+              {needsPairing && <Action title="Pair Again" icon={Icon.Link} onAction={onChangeServer} />}
+              {serverActions}
+            </ActionPanel>
+          }
+        />
+      </List>
+    );
+  }
+
+  return (
+    <List
+      isLoading={phase !== "live"}
+      navigationTitle={isReconnecting ? "Inbox (reconnecting…)" : "Inbox"}
+      searchBarPlaceholder={isReconnecting ? "Connection lost. This list may be out of date." : "Search threads"}
+    >
+      {hasLoaded && (
+        <List.EmptyView
+          icon={Icon.CheckCircle}
+          title="No active threads"
+          actions={<ActionPanel>{serverActions}</ActionPanel>}
+        />
+      )}
+      {SECTIONS.map(({ id, title }) => (
+        <List.Section key={id} title={title}>
+          {rows
+            .filter(({ section }) => section === id)
+            .map((row) => (
+              <ThreadItem key={row.id} row={row} client={client} pairing={pairing} serverActions={serverActions} />
+            ))}
+        </List.Section>
+      ))}
+    </List>
+  );
+}
+
+interface ThreadItemProps {
+  readonly row: ThreadRow;
+  readonly client: T3Client;
+  readonly pairing: Pairing;
+  readonly serverActions: React.ReactNode;
+}
+
+function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
+  const tag = STATUS_TAGS[row.status];
+  return (
+    <List.Item
+      id={row.id}
+      title={row.title}
+      subtitle={row.project}
+      icon={{ source: Icon.Dot, tintColor: tag?.color ?? Color.SecondaryText }}
+      accessories={[...(tag ? [{ tag }] : []), ...(row.activeAt ? [{ date: new Date(row.activeAt) }] : [])]}
+      actions={
+        <ActionPanel>
+          {row.approval && (
+            <Action.Push
+              title="Review Request"
+              icon={Icon.Eye}
+              target={
+                <RequestDetail client={client} request={row.approval} row={row} environmentId={pairing.environmentId} />
+              }
+            />
+          )}
+          <OpenThreadActions environmentId={pairing.environmentId} threadId={row.id} />
+          {serverActions}
+        </ActionPanel>
+      }
+    />
+  );
+}

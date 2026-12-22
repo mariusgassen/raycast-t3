@@ -1,6 +1,6 @@
 # Design: approve T3 Code requests from Raycast
 
-Status: proposed. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
+Status: approved. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 
 ## Modules
 
@@ -10,6 +10,8 @@ Status: proposed. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 | `src/inbox.tsx`     | The list. Renders the client's state.                                                                                                                                                                                                    |
 | `src/request.tsx`   | One request: full text, reason, warnings, actions.                                                                                                                                                                                       |
 | `src/connection.ts` | Loads and saves the pairing in Raycast storage. React hook that opens the client on mount and closes it on unmount.                                                                                                                      |
+| `src/markdown.ts`   | Shows text from agents without letting it format, link, load images or run out of view.                                                                                                                                                  |
+| `src/t3-app.tsx`    | Opens threads in the desktop app or the browser.                                                                                                                                                                                         |
 | `src/pair.tsx`      | The Connect to Server form.                                                                                                                                                                                                              |
 
 ## Connecting
@@ -18,7 +20,7 @@ The extension connects to any reachable T3 Code server. It needs no T3 Code inst
 
 **Pairing (this POC).** The form takes a pairing link, or a hostname and a code. It accepts T3's direct links, `app.t3.codes` links and `t3code://pair` links. A hostname without a scheme means HTTPS, as in T3.
 
-1. `GET /.well-known/t3/environment`, refusing redirects. Protocol must be 2. Show the server's name before pairing.
+1. `GET /.well-known/t3/environment`, refusing redirects. Protocol must be 2.
 2. Create a P-256 key pair. Exchange the code at `/oauth/token` with a DPoP proof, asking only for `orchestration:read` and `orchestration:operate`, even if the code allows more.
 3. Save the pairing. Later openings go straight to step 4.
 4. Exchange the token for a ticket at `/api/auth/websocket-ticket/rpc` and open `/ws?orchestrationProtocol=2&wsTicket=…&dpop=…`. Without the first parameter the server answers 426.
@@ -84,7 +86,7 @@ T3 can add "Answer delivery not confirmed" after step 2. That is shown as a fail
 | ------------------------------------- | --------------------------------------------------------------------------- |
 | Not paired                            | The Connect to Server form, with the `t3 pair` command to run on the server |
 | Address cannot be reached             | Which host failed, with Retry and Change Server. Retries while visible      |
-| Not a T3 Code server, or it redirects | Says so. No code is sent                                                    |
+| Not a T3 Code server, or it redirects | Says so. No code is sent. A paired server is tried again                    |
 | Code wrong, used or expired           | Create a new code. Codes last 5 minutes by default and work once            |
 | Code lacks `orchestration:operate`    | The list works, but this connection cannot respond to approvals             |
 | Environment ID differs                | A different server answers at this address. Nothing is sent                 |
@@ -97,7 +99,7 @@ T3 can add "Answer delivery not confirmed" after step 2. That is shown as a fail
 
 ## Tests
 
-Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing, renewal, ordering, unknown fields and types, partial snapshots, streams, acknowledgements, disconnects, expired requests and lost replies. `npm run check` runs it. A manual script runs the same module against a real server, limited to one named throwaway project.
+Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing, renewal, ordering, unknown fields and types, partial snapshots, streams, acknowledgements, disconnects, expired requests and lost replies. `npm run check` runs it.
 
 ## Verified against 0.1.17, read-only
 
