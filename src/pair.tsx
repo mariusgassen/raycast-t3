@@ -2,7 +2,7 @@ import { Action, ActionPanel, Alert, confirmAlert, Form, Icon, Keyboard, showToa
 import { showFailureToast } from "@raycast/utils";
 import { useState } from "react";
 import { savePairing } from "./connection";
-import { pair, PAIR_COMMAND, parsePairingInput, T3Error, transportOf, type Pairing } from "./t3";
+import { pair, PAIR_COMMAND, parsePairingInput, readPastedLink, T3Error, transportOf, type Pairing } from "./t3";
 
 interface Props {
   readonly origin?: string;
@@ -11,8 +11,18 @@ interface Props {
 
 export function PairForm({ origin, onPaired }: Props) {
   const [isLoading, setIsLoading] = useState(false);
+  const [address, setAddress] = useState(origin ?? "");
+  const [code, setCode] = useState("");
 
-  async function connect({ address, code }: { address: string; code: string }) {
+  /** Fills in both fields when a pairing link is pasted into either. */
+  function change(previous: string, next: string, setField: (value: string) => void) {
+    const link = readPastedLink(previous, next);
+    if (!link) return setField(next);
+    setAddress(link.origin);
+    setCode(link.code);
+  }
+
+  async function connect() {
     if (isLoading) return;
     setIsLoading(true);
     try {
@@ -39,36 +49,48 @@ export function PairForm({ origin, onPaired }: Props) {
     }
   }
 
+  const copyCommand = (
+    <Action.CopyToClipboard
+      title="Copy Pairing Command"
+      content={PAIR_COMMAND}
+      shortcut={Keyboard.Shortcut.Common.Copy}
+    />
+  );
+  // Until there is a code to submit, the command is what the user needs.
+  const needsCommand = !code.trim() && !address.includes("token=");
+
   return (
     <Form
       navigationTitle="Connect to Server"
       isLoading={isLoading}
       actions={
         <ActionPanel>
+          {needsCommand && copyCommand}
           <Action.SubmitForm title="Connect" icon={Icon.Link} onSubmit={connect} />
-          <Action.CopyToClipboard
-            title="Copy Pairing Command"
-            content={PAIR_COMMAND}
-            shortcut={Keyboard.Shortcut.Common.Copy}
-          />
+          {!needsCommand && copyCommand}
         </ActionPanel>
       }
     >
       <Form.Description
         title="Connect to Server"
-        text="Run this command where your T3 Code server runs, then enter what it prints. The code works once, for 5 minutes. Press ⌘⇧C to copy the command."
+        text={`Run this command where your T3 Code server runs. Press ⌘⇧C to copy it.\n\n${PAIR_COMMAND}\n\nThen paste the link it prints. The code works once, for 5 minutes.`}
       />
-      {/* A description cannot be selected. A field with a fixed value can be, but not edited. */}
-      <Form.TextField id="command" title="Command" value={PAIR_COMMAND} onChange={() => {}} />
       <Form.TextField
         id="address"
         autoFocus
         title="Address or Link"
         placeholder="t3.example.com or the pairing link"
         info="In a container or behind a proxy, the printed link can name an internal address. Then enter the address you open T3 Code with, and the token as the code."
-        defaultValue={origin}
+        value={address}
+        onChange={(next) => change(address, next, setAddress)}
       />
-      <Form.PasswordField id="code" title="Pairing Code" info="Leave this empty if you entered a pairing link." />
+      <Form.PasswordField
+        id="code"
+        title="Pairing Code"
+        info="Filled in when you paste a pairing link."
+        value={code}
+        onChange={(next) => change(code, next, setCode)}
+      />
       <Form.Description text="This lets Raycast read your threads and answer approvals as you. You can revoke it in T3 Code under Settings, Sharing & access." />
     </Form>
   );

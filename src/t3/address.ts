@@ -85,3 +85,16 @@ export function parsePairingInput(address: string, code: string): PairingTarget 
   }
   return { origin: normalizeOrigin(hostedFor || link), code: pairingCode };
 }
+
+/**
+ * The server and code of a pairing link that was just pasted into a field. Typing changes one
+ * character at a time and is left alone, because a half-typed link would already look complete.
+ */
+export function readPastedLink(previous: string, next: string): PairingTarget | undefined {
+  if (next.length - previous.length < 2) return undefined;
+  try {
+    return parsePairingInput(next, "");
+  } catch {
+    return undefined;
+  }
+}

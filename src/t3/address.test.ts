@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeOrigin, parsePairingInput, transportOf } from "./address";
+import { normalizeOrigin, parsePairingInput, readPastedLink, transportOf } from "./address";
 
 describe("parsePairingInput", () => {
   it.each([
@@ -24,6 +24,21 @@ describe("parsePairingInput", () => {
     ["https://user:secret@t3.example.com", "ABC"],
   ])("refuses %s", (address, code) => {
     expect(() => parsePairingInput(address, code)).toThrow(expect.objectContaining({ code: "invalid-input" }));
+  });
+});
+
+describe("readPastedLink", () => {
+  const link = "https://t3.example.com/pair#token=ABC";
+
+  it("splits a pasted link", () => {
+    expect(readPastedLink("", link)).toEqual({ origin: "https://t3.example.com", code: "ABC" });
+  });
+
+  it("leaves typing and other text alone", () => {
+    expect(readPastedLink(link.slice(0, -1), link)).toBeUndefined();
+    expect(readPastedLink("", "t3.example.com")).toBeUndefined();
+    expect(readPastedLink("", "WXYZ1234")).toBeUndefined();
+    expect(readPastedLink(link, "")).toBeUndefined();
   });
 });
 

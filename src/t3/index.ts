@@ -1,5 +1,5 @@
 /** Everything this extension knows about T3 Code. Nothing in this folder may import Raycast. */
-export { parsePairingInput, transportOf } from "./address";
+export { parsePairingInput, readPastedLink, transportOf } from "./address";
 export type { Approval, ApprovalOption, Decision } from "./approval";
 export { T3Client, type ClientState, type Outcome } from "./client";
 export { T3Error, toT3Error } from "./errors";
