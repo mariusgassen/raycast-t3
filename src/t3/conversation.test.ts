@@ -38,9 +38,10 @@ describe("turnsOf", () => {
       ],
     });
     expect(turnsOf(conversation)).toEqual([
-      { id: "item-a", status: "unknown", entries: [{ id: "item-a", kind: "text", text: "Before" }] },
+      { id: "item-a", runId: "run-1", status: "unknown", entries: [{ id: "item-a", kind: "text", text: "Before" }] },
       {
         id: "me",
+        runId: "run-1",
         status: "working",
         message: { text: "Hello", isByUser: true },
         entries: [

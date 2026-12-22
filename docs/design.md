@@ -124,6 +124,7 @@ Status: approved and built. Checked in the source of 0.1.17.
 
 - One row for each message of the user, newest first, because Raycast cannot scroll to the end by itself. Next to it stand the message as a quote and the agent's response below. Tool calls in a row become one line with their number.
 - Raycast draws lists, forms and Markdown only. Bubbles, colors behind text and text on the right are not possible. Bubbles drawn as an image would lose selectable text, so they are not used.
+- Rows are grouped into "Queued", "Latest Round" with its status, and "Earlier". Messages that joined the running turn belong to the same round. Only the latest round has colored icons, apart from failures.
 - The newest response keeps its row ID, so it stays selected while the agent writes. An open request stands above it.
 - "Load Older Messages" reads the pages before the loaded part from `/api/orchestration/threads/:id/history` with T3's cursor.
 - A subagent's thread can only be read.

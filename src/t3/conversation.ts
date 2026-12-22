@@ -43,6 +43,8 @@ export interface TurnEntry {
 /** One message and what the agent did after it. */
 export interface Turn {
   readonly id: string;
+  /** Messages that joined a running turn share its run. */
+  readonly runId?: string;
   /** Absent when it is older than what was loaded, or when the agent started by itself. */
   readonly message?: { readonly text: string; readonly isByUser: boolean };
   readonly status: TurnStatus;
@@ -259,7 +261,7 @@ export function turnsOf(conversation: Conversation): readonly Turn[] {
   const turns = groups.map(({ id, runId, message, entries }): Turn => {
     const isLatestOfRun = runId !== undefined && latestOfRun.get(runId)?.id === id;
     const status = (isLatestOfRun && RUN_STATUSES[runs.get(runId)?.status ?? ""]) || "unknown";
-    return { id, status, entries, ...(message && { message }) };
+    return { id, status, entries, ...(runId && { runId }), ...(message && { message }) };
   });
   for (const id of queued) {
     const text = messages.get(id)?.text ?? [...items.values()].find((item) => item.messageId === id)?.text;

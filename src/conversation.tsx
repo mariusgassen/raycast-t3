@@ -41,10 +41,10 @@ const STATUS: Record<TurnStatus, { readonly title: string; readonly icon: Image.
   starting: { title: "Starting…", icon: { source: Icon.CircleProgress, tintColor: Color.Blue } },
   working: { title: "Working…", icon: { source: Icon.CircleProgress, tintColor: Color.Blue } },
   waiting: { title: "Waiting", icon: Icon.Clock },
-  done: { title: "Done", icon: Icon.Stars },
+  done: { title: "Done", icon: Icon.CheckCircle },
   failed: { title: "Failed", icon: { source: Icon.Warning, tintColor: Color.Red } },
   stopped: { title: "Stopped", icon: Icon.Stop },
-  unknown: { title: "", icon: Icon.Stars },
+  unknown: { title: "", icon: Icon.SpeechBubble },
 };
 const ACTIVE = new Set<TurnStatus>(["queued", "starting", "working"]);
 
@@ -102,6 +102,10 @@ export function ConversationView({ threadId, ...props }: Props) {
   const queued = turns.filter(({ status }) => status === "queued");
   const started = turns.filter(({ status }) => status !== "queued").reverse();
   const [latest] = started;
+  // Messages that joined the running turn belong to the same round.
+  const isInLatestRound = (turn: Turn) => turn === latest || (!!turn.runId && turn.runId === latest?.runId);
+  const latestRound = started.filter(isInLatestRound);
+  const earlier = started.filter((turn) => !isInLatestRound(turn));
   const canWrite = threadId === row.id;
   const mustWait = isWaiting(row);
 
@@ -182,7 +186,11 @@ export function ConversationView({ threadId, ...props }: Props) {
         key={id}
         id={id}
         title={firstLine(message?.text ?? visibleText(lastText)) || STATUS[status].title || "Agent"}
-        icon={STATUS[status].icon}
+        icon={
+          latest && isInLatestRound(turn) && (status === "done" || status === "unknown")
+            ? { source: STATUS[status].icon as Icon, tintColor: latest.status === "done" ? Color.Green : Color.Blue }
+            : STATUS[status].icon
+        }
         detail={<List.Item.Detail markdown={markdownOf(turn, MAX_QUOTE_LENGTH)} />}
         actions={actionsFor(
           <Action.Push
@@ -232,8 +240,11 @@ export function ConversationView({ threadId, ...props }: Props) {
           actions={actionsFor()}
         />
       )}
-      {queued.map((turn) => itemOf(turn))}
-      {started.map((turn, index) => itemOf(turn, index === 0 ? LATEST : turn.id))}
+      <List.Section title="Queued">{queued.map((turn) => itemOf(turn))}</List.Section>
+      <List.Section title="Latest Round" subtitle={latest && STATUS[latest.status].title}>
+        {latestRound.map((turn) => itemOf(turn, turn === latest ? LATEST : turn.id))}
+      </List.Section>
+      <List.Section title="Earlier">{earlier.map((turn) => itemOf(turn))}</List.Section>
     </List>
   );
 }
