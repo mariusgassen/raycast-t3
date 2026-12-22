@@ -1,15 +1,17 @@
 # Design: approve T3 Code requests from Raycast
 
-Status: proposed. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
+Status: approved. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 
 ## Modules
 
 | Path                | Responsibility                                                                                                                                                                                                                           |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/t3/`           | All T3 knowledge: pairing, key proofs, renewal, RPC, decoding, thread ordering, responding. ESLint blocks Raycast imports here. No new runtime dependency. Exports one client with typed states; the rest of the app sees no wire types. |
-| `src/inbox.tsx`     | The list. Renders the client's state.                                                                                                                                                                                                    |
+| `src/threads.tsx`   | The list. Renders the client's state.                                                                                                                                                                                                    |
 | `src/request.tsx`   | One request: full text, reason, warnings, actions.                                                                                                                                                                                       |
 | `src/connection.ts` | Loads and saves the pairing in Raycast storage. React hook that opens the client on mount and closes it on unmount.                                                                                                                      |
+| `src/markdown.ts`   | Shows text from agents without letting it format, link, load images or run out of view.                                                                                                                                                  |
+| `src/t3-app.tsx`    | Opens threads in the desktop app or the browser.                                                                                                                                                                                         |
 | `src/pair.tsx`      | The Connect to Server form.                                                                                                                                                                                                              |
 
 ## Connecting
@@ -18,13 +20,15 @@ The extension connects to any reachable T3 Code server. It needs no T3 Code inst
 
 **Pairing (this POC).** The form takes a pairing link, or a hostname and a code. It accepts T3's direct links, `app.t3.codes` links and `t3code://pair` links. A hostname without a scheme means HTTPS, as in T3.
 
-1. `GET /.well-known/t3/environment`, refusing redirects. Protocol must be 2. Show the server's name before pairing.
+1. `GET /.well-known/t3/environment`, refusing redirects. Protocol must be 2.
 2. Create a P-256 key pair. Exchange the code at `/oauth/token` with a DPoP proof, asking only for `orchestration:read` and `orchestration:operate`, even if the code allows more.
 3. Save the pairing. Later openings go straight to step 4.
-4. Exchange the token for a ticket at `/api/auth/websocket-ticket/rpc` and open `/ws?orchestrationProtocol=2&wsTicket=…&dpop=…`. Without the first parameter the server answers 426.
+4. Exchange the token for a ticket at `/api/auth/websocket-ticket/rpc` and open `/ws?orchestrationProtocol=2&wsTicket=…&dpop=…`. Without the first parameter the server answers 426. Behind a proxy that marks sockets as `wss`, such as Traefik, T3 Code compares the proof with an `http` address, so a refused socket is tried once more with that form.
 5. Call `subscribeShell` with `omitIdleSubagents` and `omitOlderSettled`, if the server advertises them. Acknowledge every chunk. Apply updates by thread ID.
 
 A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects and has an empty thread list. It must never replace the threads.
+
+**Extension settings.** Only the address, which fills in the form. A code works once and needs an answer on whether it worked, which settings cannot give.
 
 **T3 Connect.** A server's T3 Connect hostname works with a pairing code, so machines behind it are reachable now. Signing in with a T3 Connect account is not included: the relay accepts only the client IDs `t3-web` and `t3-mobile`, and an unofficial client must not pose as either. It needs a client ID from the T3 team.
 
@@ -34,7 +38,7 @@ A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects 
 
 - An access token lasts one hour. The client renews it with its key while in use. After 30 idle days the server requires pairing again.
 - Token and private key are kept in Raycast's `LocalStorage`, because a pairing code works only once. The token is useless without the key, but whoever can read both can act as the user on that server until the pairing is revoked.
-- The pairing is listed as "Raycast (unofficial)" in T3 Code under Settings, Sharing & access, where it can be revoked. "Disconnect" in the extension deletes the local copy and says that revoking happens there.
+- The pairing is listed as "T3 Threads (Raycast)" in T3 Code under Settings, Sharing & access, where it can be revoked. "Disconnect" in the extension deletes the local copy and says that revoking happens there.
 - Every request goes only to the paired origin and refuses redirects. If the environment ID changes, the client stops.
 - HTTPS is required. Plain HTTP is accepted only for loopback, private and Tailscale addresses, and the form warns that others on that network could read the traffic.
 - Codes, tokens, keys, proofs and tickets are never logged or shown.
@@ -43,7 +47,7 @@ A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects 
 
 The extension follows T3's web and iOS apps in wording, status, order of information and rules, using Raycast's own components. It uses no T3 logos.
 
-**Inbox.** One row per thread: title, project, status, time.
+**Threads.** One row per thread: title, project, status, time.
 
 | Section   | Contents                                                 | Status label and colour                        |
 | --------- | -------------------------------------------------------- | ---------------------------------------------- |
@@ -55,7 +59,7 @@ The extension follows T3's web and iOS apps in wording, status, order of informa
 - Newest activity first within a section. T3's pins, groups and manual order are left out for now.
 - Settled and snoozed threads are hidden, unless they wait for an approval.
 - As in T3, a waiting subagent marks its parent thread. The request screen names the subagent.
-- `↵` on an approval opens the request. `↵` on anything else opens the thread in T3 Code: in the desktop app if it is installed, otherwise on `app.t3.codes`.
+- `↵` on an approval opens the request. `↵` on anything else opens the thread in T3 Code: in the paired server's own web app, because the desktop app may not be connected to that server. The desktop app is a separate action.
 
 **Request.** Follows the iOS approval card, top to bottom:
 
@@ -80,24 +84,25 @@ T3 can add "Answer delivery not confirmed" after step 2. That is shown as a fail
 
 ## Error states
 
-| State                                 | Shown as                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| Not paired                            | The Connect to Server form, with the `t3 pair` command to run on the server |
-| Address cannot be reached             | Which host failed, with Retry and Change Server. Retries while visible      |
-| Not a T3 Code server, or it redirects | Says so. No code is sent                                                    |
-| Code wrong, used or expired           | Create a new code. Codes last 5 minutes by default and work once            |
-| Code lacks `orchestration:operate`    | The list works, but this connection cannot respond to approvals             |
-| Environment ID differs                | A different server answers at this address. Nothing is sent                 |
-| 401                                   | One renewal, then "Pair again"                                              |
-| Clock differs by over 5 minutes       | Check this Mac's clock, because key proofs are timed                        |
-| Protocol is not 2                     | This version is not supported, naming both versions                         |
-| Socket drops                          | The list stays, marked as reconnecting, with answers disabled               |
-| Request resolved, expired, cancelled  | Says which, then refreshes                                                  |
-| Connection lost while answering       | "Unknown". Reads the request again and never resends by itself              |
+| State                                 | Shown as                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| Not paired                            | The Connect to Server form, with a command to copy and run on the server |
+| Address cannot be reached             | Which host failed, with Retry and Change Server. Retries while visible   |
+| Not a T3 Code server, or it redirects | Says so. No code is sent. A paired server is tried again                 |
+| Code wrong, used or expired           | Create a new code. Codes last 5 minutes by default and work once         |
+| Code lacks `orchestration:operate`    | The list works, but this connection cannot respond to approvals          |
+| Environment ID differs                | A different server answers at this address. Nothing is sent              |
+| 401                                   | One renewal, then "Pair again"                                           |
+| Clock differs by over 5 minutes       | Check this Mac's clock, because key proofs are timed                     |
+| Protocol is not 2                     | This version is not supported, naming both versions                      |
+| Socket is refused                     | Says that a proxy may not support WebSockets. Retries while visible      |
+| Socket drops                          | The list stays, marked as reconnecting, with answers disabled            |
+| Request resolved, expired, cancelled  | Says which, then refreshes                                               |
+| Connection lost while answering       | "Unknown". Reads the request again and never resends by itself           |
 
 ## Tests
 
-Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing, renewal, ordering, unknown fields and types, partial snapshots, streams, acknowledgements, disconnects, expired requests and lost replies. `npm run check` runs it. A manual script runs the same module against a real server, limited to one named throwaway project.
+Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing, renewal, ordering, unknown fields and types, partial snapshots, streams, acknowledgements, disconnects, expired requests and lost replies. `npm run check` runs it.
 
 ## Verified against 0.1.17, read-only
 

@@ -1,20 +1,35 @@
-# Threads for T3 Code
+# T3 Threads
 
 Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Code](https://github.com/pingdotgg/t3code) threads. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
 
-**Status:** early scaffold. The extension can open the desktop app. Thread access is not built yet.
+**Status:** early. The thread list and approvals are built and tested against a simulated server. They have not been tried in Raycast with a real approval yet.
 
 ## Commands
 
-| Command      | What it does                                             |
-| ------------ | -------------------------------------------------------- |
-| Open T3 Code | Opens the T3 Code desktop app or brings it to the front. |
+| Command      | What it does                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| Threads      | Lists your threads live, those that need you first. Review a request, then approve or decline it. |
+| Open T3 Code | Opens the T3 Code desktop app or brings it to the front.                                          |
 
 ## Requirements
 
 - macOS with Raycast 2
-- The T3 Code desktop app
+- A T3 Code server you can reach, on this Mac or elsewhere (checked with 0.1.17). Threads open in the browser, in that server's own web app. The desktop app is the second choice (`⌘O`), and it must be connected to the same server.
 - Node.js 22.22.2 or later for development (`.nvmrc` selects 26, which matches Raycast's runtime)
+
+## Connect to your server
+
+1. Open **Threads** in Raycast and enter the address you open T3 Code with. A T3 Connect hostname works too. For a server on this Mac, enter `localhost:3773`.
+2. Press `⌘⇧C` to copy the pairing command, and run it where your server runs.
+3. Paste the link or the code it prints. A code works once, for 5 minutes.
+
+A code from `t3 pair` works as well.
+
+You can set the address in the extension settings, so that it is already filled in.
+
+The pairing lets the extension read your threads and answer approvals **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
+
+Not possible yet: replying, answering an agent's questions, starting threads, and using several servers at once. A thread that waits for a question opens in T3 Code.
 
 ## Development
 
@@ -27,7 +42,7 @@ npm run dev
 
 | Script               | Purpose                                                                    |
 | -------------------- | -------------------------------------------------------------------------- |
-| `npm run check`      | Lint, build and type-check. Run this before committing.                    |
+| `npm run check`      | Lint, build, type-check and test. Run this before committing.              |
 | `npm run fix`        | Apply ESLint and Prettier fixes.                                           |
 | `npm run lint:store` | Raycast's Store validation. Looks up the manifest `author` on Raycast.com. |
 

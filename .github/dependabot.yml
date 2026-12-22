@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      development:
+        dependency-type: development
+    ignore:
+      # The README explains why these stay behind.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+      - dependency-name: "@types/react"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
