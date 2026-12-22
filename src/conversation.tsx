@@ -180,6 +180,7 @@ export function ConversationView({ threadId, ...props }: Props) {
   );
   const itemOf = (turn: Turn, id = turn.id) => {
     const { message, entries, status } = turn;
+    const activeAt = turn.respondedAt ?? message?.sentAt;
     const lastText = entries.findLast(({ kind }) => kind === "text")?.text ?? "";
     return (
       <List.Item
@@ -191,6 +192,7 @@ export function ConversationView({ threadId, ...props }: Props) {
             ? { source: STATUS[status].icon as Icon, tintColor: latest.status === "done" ? Color.Green : Color.Blue }
             : STATUS[status].icon
         }
+        accessories={activeAt ? [{ date: new Date(activeAt), tooltip: timeText(activeAt) }] : []}
         detail={<List.Item.Detail markdown={markdownOf(turn, MAX_QUOTE_LENGTH)} />}
         actions={actionsFor(
           <Action.Push
@@ -265,6 +267,17 @@ function FullWidth({ client, threadId, title, turn, isLatest }: FullWidthProps) 
   return <Detail navigationTitle={title} isLoading={ACTIVE.has(current.status)} markdown={markdownOf(current)} />;
 }
 
+/** The time, with the date unless it is today. */
+function timeText(time: number): string {
+  const date = new Date(time);
+  const isToday = date.toDateString() === new Date().toDateString();
+  return date.toLocaleString(undefined, {
+    ...(!isToday && { day: "numeric", month: "short" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 /** One line for the list, without the signs that format Markdown. */
 const firstLine = (text: string) =>
   text
@@ -273,7 +286,7 @@ const firstLine = (text: string) =>
     .find((line) => /[\p{L}\p{N}]/u.test(line)) ?? "";
 
 /** The user's words as a quote, then the agent's below a line. Raycast has no way to place text left or right. */
-function markdownOf({ message, status, entries }: Turn, maxQuoteLength = Infinity): string {
+function markdownOf({ message, status, entries, respondedAt }: Turn, maxQuoteLength = Infinity): string {
   const parts: string[] = [];
   if (message) {
     const isCut = message.text.length > maxQuoteLength;
@@ -283,9 +296,12 @@ function markdownOf({ message, status, entries }: Turn, maxQuoteLength = Infinit
       .map((line) => `> ${line}`)
       .join("\n");
     const author = message.isByUser ? "You" : "Not from you (agent or T3 Code)";
-    parts.push([`### ${author}`, quote, isCut && "*Press ⌘Y for the whole message.*"].filter(Boolean).join("\n\n"));
+    const title = [author, message.sentAt && timeText(message.sentAt)].filter(Boolean).join(" · ");
+    parts.push([`### ${title}`, quote, isCut && "*Press ⌘Y for the whole message.*"].filter(Boolean).join("\n\n"));
   }
-  const heading = ["Agent", status !== "done" && STATUS[status].title].filter(Boolean).join(" · ");
+  const heading = ["Agent", respondedAt && timeText(respondedAt), status !== "done" && STATUS[status].title]
+    .filter(Boolean)
+    .join(" · ");
   parts.push([`### ${heading}`, responseOf(entries)].filter(Boolean).join("\n\n"));
   return parts.join(RULE);
 }

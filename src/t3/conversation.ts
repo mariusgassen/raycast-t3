@@ -1,10 +1,11 @@
 import { visibleText } from "./approval";
-import { asArray, asNumber, asRecord, asString, type JsonRecord } from "./json";
+import { asArray, asNumber, asRecord, asString, asTime, type JsonRecord } from "./json";
 
 interface Message {
   readonly role: string;
   readonly text: string;
   readonly isStreaming: boolean;
+  readonly createdAt: number | undefined;
 }
 
 interface Item {
@@ -14,6 +15,9 @@ interface Item {
   readonly messageId: string | undefined;
   readonly text: string;
   readonly isByUser: boolean;
+  readonly startedAt: number | undefined;
+  /** When it ended, or last changed if it has not. */
+  readonly updatedAt: number | undefined;
 }
 
 interface Run {
@@ -46,7 +50,9 @@ export interface Turn {
   /** Messages that joined a running turn share its run. */
   readonly runId?: string;
   /** Absent when it is older than what was loaded, or when the agent started by itself. */
-  readonly message?: { readonly text: string; readonly isByUser: boolean };
+  readonly message?: { readonly text: string; readonly isByUser: boolean; readonly sentAt?: number };
+  /** When the agent last did something here, in epoch milliseconds. */
+  readonly respondedAt?: number;
   readonly status: TurnStatus;
   readonly entries: readonly TurnEntry[];
 }
@@ -115,6 +121,8 @@ function decodeItem(value: unknown): Item | undefined {
     runId: asString(item.runId),
     messageId: asString(item.messageId),
     isByUser: item.createdBy !== "agent" && item.createdBy !== "system",
+    startedAt: asTime(item.startedAt),
+    updatedAt: asTime(item.completedAt) ?? asTime(item.updatedAt),
   };
 }
 
@@ -126,6 +134,7 @@ function withMessage(messages: Conversation["messages"], value: unknown): Conver
     role: asString(message.role) ?? "",
     text: asString(message.text) ?? "",
     isStreaming: message.streaming === true,
+    createdAt: asTime(message.createdAt),
   });
 }
 
@@ -233,7 +242,13 @@ function entryOf({ messages }: Conversation, { id, type, text, messageId }: Item
 /** The thread as messages and the agent's responses, oldest first. Queued messages come last. */
 export function turnsOf(conversation: Conversation): readonly Turn[] {
   const { items, runs, messages } = conversation;
-  const groups: { id: string; runId?: string; message?: Turn["message"]; entries: TurnEntry[] }[] = [];
+  const groups: {
+    id: string;
+    runId?: string;
+    message?: Turn["message"];
+    respondedAt?: number;
+    entries: TurnEntry[];
+  }[] = [];
   // Items of one run can stand between those of another, so each run has its own latest group.
   const latestOfRun = new Map<string, (typeof groups)[number]>();
   const queued = new Set([...runs.values()].flatMap((run) => (run.status === "queued" ? (run.messageId ?? []) : [])));
@@ -243,29 +258,44 @@ export function turnsOf(conversation: Conversation): readonly Turn[] {
     return group;
   };
 
+  const messageOf = (id: string | undefined, item?: Item): Turn["message"] => {
+    const message = id ? messages.get(id) : undefined;
+    const sentAt = message?.createdAt ?? item?.startedAt ?? item?.updatedAt;
+    const text = visibleText(message?.text || (item?.text ?? ""));
+    return { text, isByUser: item?.isByUser ?? true, ...(sentAt !== undefined && { sentAt }) };
+  };
+
   for (const item of items.values()) {
     const run = item.runId ? { runId: item.runId } : {};
     if (item.type === "user_message") {
       if (item.messageId && queued.has(item.messageId)) continue;
-      const text = (item.messageId && messages.get(item.messageId)?.text) || item.text;
-      const message = { text: visibleText(text), isByUser: item.isByUser };
-      start({ id: item.messageId ?? item.id, ...run, message, entries: [] });
+      start({ id: item.messageId ?? item.id, ...run, message: messageOf(item.messageId, item), entries: [] });
       continue;
     }
     const entry = entryOf(conversation, item);
     if (!entry) continue;
-    const group = item.runId ? latestOfRun.get(item.runId) : groups.at(-1);
-    (group ?? start({ id: item.id, ...run, entries: [] })).entries.push(entry);
+    const known = item.runId ? latestOfRun.get(item.runId) : groups.at(-1);
+    const group = known ?? start({ id: item.id, ...run, entries: [] });
+    group.entries.push(entry);
+    const respondedAt = Math.max(group.respondedAt ?? 0, item.updatedAt ?? 0);
+    if (respondedAt > 0) group.respondedAt = respondedAt;
   }
 
-  const turns = groups.map(({ id, runId, message, entries }): Turn => {
+  const turns = groups.map(({ id, runId, message, respondedAt, entries }): Turn => {
     const isLatestOfRun = runId !== undefined && latestOfRun.get(runId)?.id === id;
     const status = (isLatestOfRun && RUN_STATUSES[runs.get(runId)?.status ?? ""]) || "unknown";
-    return { id, status, entries, ...(runId && { runId }), ...(message && { message }) };
+    return {
+      id,
+      status,
+      entries,
+      ...(runId && { runId }),
+      ...(message && { message }),
+      ...(respondedAt && { respondedAt }),
+    };
   });
   for (const id of queued) {
-    const text = messages.get(id)?.text ?? [...items.values()].find((item) => item.messageId === id)?.text;
-    turns.push({ id, status: "queued", entries: [], message: { text: visibleText(text ?? ""), isByUser: true } });
+    const item = [...items.values()].find(({ messageId }) => messageId === id);
+    turns.push({ id, status: "queued", entries: [], message: messageOf(id, item) });
   }
   return turns;
 }

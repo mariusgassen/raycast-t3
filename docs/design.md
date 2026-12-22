@@ -122,7 +122,7 @@ Status: approved and built. Checked in the source of 0.1.17.
 
 **Conversation.** `↵` on a thread opens it, unless the thread waits for an approval or an answer. `⌘R` opens it from every view.
 
-- One row for each message of the user, newest first, because Raycast cannot scroll to the end by itself. Next to it stand the message as a quote and the agent's response below. Tool calls in a row become one line with their number.
+- One row for each message of the user, newest first, because Raycast cannot scroll to the end by itself. Next to it stand the message as a quote and the agent's response below. Tool calls in a row become one line with their number. The row shows how long ago something last happened, and both headings show their time.
 - Raycast draws lists, forms and Markdown only. Bubbles, colors behind text and text on the right are not possible. Bubbles drawn as an image would lose selectable text, so they are not used.
 - Rows are grouped into "Queued", "Latest Round" with its status, and "Earlier". Messages that joined the running turn belong to the same round. Only the latest round has colored icons, apart from failures.
 - The newest response keeps its row ID, so it stays selected while the agent writes. An open request stands above it.

@@ -92,6 +92,24 @@ describe("turnsOf", () => {
     expect(turnsOf(conversation)).toMatchObject([{ message: { isByUser: false }, entries: [{ text: "Kept" }] }]);
   });
 
+  it("says when a message was sent and when the agent last did something", () => {
+    const at = (minute: number) => `2026-12-22T10:0${minute}:00.000Z`;
+    const conversation = read({
+      messages: [{ id: "me", role: "user", text: "Hello", createdAt: at(1) }],
+      turnItems: [
+        { ...mine, startedAt: at(2) },
+        { ...said("a", "One"), startedAt: at(3), completedAt: at(5), updatedAt: at(6) },
+        { ...said("b", "Two"), startedAt: at(4), completedAt: null, updatedAt: at(4) },
+        { ...mine, id: "item-old", messageId: "old", startedAt: at(7) },
+        { ...said("c", "Three"), updatedAt: "damaged" },
+      ],
+    });
+    const [first, second] = turnsOf(conversation);
+    expect(first).toMatchObject({ message: { sentAt: Date.parse(at(1)) }, respondedAt: Date.parse(at(5)) });
+    expect(second?.message?.sentAt).toBe(Date.parse(at(7)));
+    expect(second?.respondedAt).toBeUndefined();
+  });
+
   it("shows errors, such as an answer that was not delivered", () => {
     const failure = { id: "f", type: "error", failure: { message: "Not confirmed." }, runId: "run-1" };
     expect(turnsOf(read({ turnItems: [mine, failure] }))[0]?.entries).toEqual([
