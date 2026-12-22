@@ -8,6 +8,7 @@ import {
   type ApprovalOption,
   type Decision,
   type Outcome,
+  type Pairing,
   type RequestRef,
   type T3Client,
   type ThreadRow,
@@ -33,10 +34,10 @@ interface Props {
   readonly client: T3Client;
   readonly request: RequestRef;
   readonly row: ThreadRow;
-  readonly environmentId: string;
+  readonly pairing: Pairing;
 }
 
-export function RequestDetail({ client, request, row, environmentId }: Props) {
+export function RequestDetail({ client, request, row, pairing }: Props) {
   const { phase, rows } = useSyncExternalStore(client.subscribe, client.getState);
   const [approval, setApproval] = useState<Approval>();
   const [loadError, setLoadError] = useState<string>();
@@ -105,7 +106,7 @@ export function RequestDetail({ client, request, row, environmentId }: Props) {
   const once = options.find(({ decision }) => decision === "accept");
   const refusals = options.filter(({ decision }) => decision === "decline" || decision === "cancel");
   const broader = options.filter((option) => option !== once && !refusals.includes(option));
-  const openActions = <OpenThreadActions environmentId={environmentId} threadId={row.id} />;
+  const openActions = <OpenThreadActions pairing={pairing} threadId={row.id} />;
 
   return (
     <Detail

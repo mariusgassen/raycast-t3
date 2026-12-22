@@ -59,7 +59,7 @@ The extension follows T3's web and iOS apps in wording, status, order of informa
 - Newest activity first within a section. T3's pins, groups and manual order are left out for now.
 - Settled and snoozed threads are hidden, unless they wait for an approval.
 - As in T3, a waiting subagent marks its parent thread. The request screen names the subagent.
-- `↵` on an approval opens the request. `↵` on anything else opens the thread in T3 Code: in the desktop app if it is installed, otherwise on `app.t3.codes`.
+- `↵` on an approval opens the request. `↵` on anything else opens the thread in T3 Code: in the paired server's own web app, because the desktop app may not be connected to that server. The desktop app is a separate action.
 
 **Request.** Follows the iOS approval card, top to bottom:
 

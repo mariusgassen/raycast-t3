@@ -178,12 +178,10 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
             <Action.Push
               title="Review Request"
               icon={Icon.Eye}
-              target={
-                <RequestDetail client={client} request={row.approval} row={row} environmentId={pairing.environmentId} />
-              }
+              target={<RequestDetail client={client} request={row.approval} row={row} pairing={pairing} />}
             />
           )}
-          <OpenThreadActions environmentId={pairing.environmentId} threadId={row.id} />
+          <OpenThreadActions pairing={pairing} threadId={row.id} />
           {serverActions}
         </ActionPanel>
       }

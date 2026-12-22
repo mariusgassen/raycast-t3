@@ -14,7 +14,7 @@ Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Co
 ## Requirements
 
 - macOS with Raycast 2
-- A T3 Code server you can reach, on this Mac or elsewhere (checked with 0.1.17). Threads open in the desktop app if it is installed, otherwise in the browser.
+- A T3 Code server you can reach, on this Mac or elsewhere (checked with 0.1.17). Threads open in the browser, in that server's own web app. The desktop app is the second choice (`⌘O`), and it must be connected to the same server.
 - Node.js 22.22.2 or later for development (`.nvmrc` selects 26, which matches Raycast's runtime)
 
 ## Connect to your server
