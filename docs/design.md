@@ -32,15 +32,34 @@ A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects 
 
 ## Screens
 
-**Inbox.** Sections: Needs you, Running, Recent. Newest first within each. Archived threads are hidden, and idle subagents are left out. A subagent that is waiting appears under its own title with its parent's name. `↵` on an approval opens the request. `↵` on anything else opens the thread in T3 Code.
+The extension follows T3's web and iOS apps in wording, status, order of information and rules, using Raycast's own components. It uses no T3 logos.
 
-**Request.** Shows the complete prompt in a code block, then reason, app, push hooks, and warnings. Invisible and direction-changing characters are shown by name, because they can disguise a command.
+**Inbox.** One row per thread: title, project, status, time.
 
-- `↵` approves this once. A separate action declines. Another opens T3 Code.
+| Section   | Contents                                                 | Status label and colour                        |
+| --------- | -------------------------------------------------------- | ---------------------------------------------- |
+| Needs you | Waiting for approval or input. Always first              | Approval (amber), Input (indigo)               |
+| Working   | Running, or waiting on subagents and background work     | Working (sky), Waiting (grey)                  |
+| Active    | Everything else that is not settled, snoozed or archived | Done, Failed (red), or none, by T3's own rules |
+
+- Labels are those of the iOS app. T3 has no "Needs you" section: it keeps such threads in Active. A separate section puts them first, as this extension needs.
+- Newest activity first within a section. T3's pins, groups and manual order are left out for now.
+- Settled and snoozed threads are hidden, unless they wait for an approval.
+- As in T3, a waiting subagent marks its parent thread. The request screen names the subagent.
+- `↵` on an approval opens the request. `↵` on anything else opens the thread in T3 Code.
+
+**Request.** Follows the iOS approval card, top to bottom:
+
+1. "Approval needed", then the app name or kind of request.
+2. The complete prompt in a code block, or the push hook details. Invisible and direction-changing characters are shown by name, as T3 does, because they can disguise a command.
+3. The reason, the full-access explanation, and any warning.
+4. The options T3 sent, with T3's labels. Without any: "Allow once", "Allow session", "Decline".
+
+- `↵` is always "Allow once". "Decline" is marked destructive. Broader grants such as "Allow session" sit further down, never on `↵`, and ask for confirmation.
+- "Always allow in this project" is hidden, as T3 does for clients without the `settings:write` scope.
 - Approving needs two presses in total. The action appears only after the text is on screen, with a short delay so that a double press in the list cannot approve unseen.
 - An option's warning is shown in the text and must be confirmed.
-- Approve is missing, with the reason stated, when the prompt is missing, the request cannot be answered live, or T3 does not offer `accept`.
-- "Allow for session" and "Always allow" are left out. They grant more than this POC needs.
+- No option is offered when the prompt is missing or the provider can no longer be answered. The screen says why and offers T3 Code.
 
 **After answering.** The screen moves through these states, driven by the server:
 

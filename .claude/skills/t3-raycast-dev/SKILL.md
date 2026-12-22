@@ -27,6 +27,7 @@ Read `README.md` and `docs/design.md` first. The design wins where this file is 
 
 ## Raycast conventions
 
+- Stay close to T3's web and iOS apps in wording, status, order of information and rules. Check `apps/mobile/src/features/threads/` and `apps/web/src/components/` before inventing a pattern. Use Raycast's own components.
 - Show commands, diffs and agent text as Markdown code blocks in a detail view.
 - Use `@raycast/utils` for one-off loads. Live data comes from the client's subscription, not from polling.
 
