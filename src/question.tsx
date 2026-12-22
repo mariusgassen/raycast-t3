@@ -9,7 +9,7 @@ import {
   type QuestionDraft,
   type ReplyDraft,
 } from "./drafts";
-import { LiveView } from "./live";
+import { ConversationView } from "./conversation";
 import { codeBlock, plain } from "./markdown";
 import {
   buildAnswers,
@@ -24,7 +24,7 @@ import {
   type RequestRef,
 } from "./t3";
 import { OpenThreadActions } from "./t3-app";
-import { ReplyAction, type ThreadProps } from "./thread-actions";
+import { ConversationAction, type ThreadProps } from "./thread-actions";
 
 const OWN = "own";
 const NONE = "none";
@@ -162,7 +162,7 @@ export function QuestionForm({ question: ref, ...props }: Props) {
     if (isConfirmed) await run("dismissed", () => client.dismiss(shown));
   }
 
-  if (result === "answered") return <LiveView {...props} threadId={threadId} anchor={{ requestId }} />;
+  if (result === "answered") return <ConversationView {...props} threadId={threadId} />;
 
   const openActions = <OpenThreadActions pairing={pairing} threadId={row.id} />;
   const refresh = <Action title="Refresh" icon={Icon.ArrowClockwise} onAction={load} />;
@@ -182,15 +182,15 @@ export function QuestionForm({ question: ref, ...props }: Props) {
               : request?.blocked
                 ? `# Cannot be answered here\n\n${request.blocked}`
                 : loadError && `# Could not load this question\n\n${plain(loadError)}`,
-          isKept && "**What you wrote is kept.** Press ⌘R to send it as a reply.",
+          isKept && "**What you wrote is kept.** Press ⌘R to send it as a message.",
         ]
           .filter(Boolean)
           .join("\n\n")}
         actions={
           <ActionPanel>
-            {isKept && <ReplyAction {...props} />}
+            {isKept && <ConversationAction {...props} />}
             {openActions}
-            {!isKept && <ReplyAction {...props} />}
+            {!isKept && <ConversationAction {...props} />}
             {canDismiss && request && <DismissAction onAction={() => dismiss(request)} />}
             {!result && refresh}
           </ActionPanel>
@@ -227,7 +227,7 @@ export function QuestionForm({ question: ref, ...props }: Props) {
             />
           )}
           {openActions}
-          <ReplyAction {...props} />
+          <ConversationAction {...props} />
           {request.canDismiss && <DismissAction onAction={() => dismiss(request)} />}
           {refresh}
         </ActionPanel>

@@ -1,6 +1,6 @@
 import { Action, Icon, Keyboard } from "@raycast/api";
+import { ConversationView } from "./conversation";
 import { QuestionForm } from "./question";
-import { ReplyForm } from "./reply";
 import { RequestDetail } from "./request";
 import type { Pairing, T3Client, ThreadRow } from "./t3";
 
@@ -29,13 +29,14 @@ export function RequestActions(props: ThreadProps) {
   );
 }
 
-export function ReplyAction(props: ThreadProps) {
+/** `⌘R` in every view leads here, so that reading and writing always look the same. */
+export function ConversationAction(props: ThreadProps) {
   return (
     <Action.Push
-      title="Reply"
-      icon={Icon.Reply}
+      title="Open Conversation"
+      icon={Icon.SpeechBubble}
       shortcut={Keyboard.Shortcut.Common.Refresh}
-      target={<ReplyForm {...props} />}
+      target={<ConversationView {...props} threadId={props.row.id} />}
     />
   );
 }

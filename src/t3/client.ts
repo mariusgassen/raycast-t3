@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { decodeApproval, type Approval, type Decision, type RequestStatus } from "./approval";
-import { applyThreadItem, hasMessage, readConversation, type Conversation } from "./conversation";
+import { applyThreadItem, hasMessage, readConversation, readHistoryPage, type Conversation } from "./conversation";
 import { T3Error, toT3Error } from "./errors";
 import { asArray, asNumber, asRecord, asString } from "./json";
 import { decodeQuestionRequest, sameAnswers, type Answers, type QuestionRequest } from "./question";
@@ -230,9 +230,9 @@ export class T3Client {
     }
   }
 
-  private async loadThread(threadId: string): Promise<unknown> {
+  private async loadThread(threadId: string, part = "bounded"): Promise<unknown> {
     await this.verifyServer();
-    const path = `/api/orchestration/threads/${encodeURIComponent(threadId)}/bounded`;
+    const path = `/api/orchestration/threads/${encodeURIComponent(threadId)}/${part}`;
     return this.withToken(() => authorizedRequest(this.pairing, "GET", path));
   }
 
@@ -319,6 +319,11 @@ export class T3Client {
 
   async loadConversation(threadId: string): Promise<Conversation> {
     return readConversation(await this.loadThread(threadId));
+  }
+
+  /** Loads the page of history that ends at `cursor`. */
+  async loadOlder(threadId: string, cursor: string): Promise<Conversation> {
+    return readHistoryPage(await this.loadThread(threadId, `history?cursor=${encodeURIComponent(cursor)}`));
   }
 
   /**

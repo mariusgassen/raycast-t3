@@ -11,14 +11,7 @@ export {
   type Reply,
   type ReplyMode,
 } from "./client";
-export {
-  lastAgentText,
-  responseTo,
-  type AgentResponse,
-  type Anchor,
-  type Conversation,
-  type ResponseStatus,
-} from "./conversation";
+export { turnsOf, withOlder, type Conversation, type Turn, type TurnStatus } from "./conversation";
 export { T3Error, toT3Error } from "./errors";
 export {
   buildAnswers,

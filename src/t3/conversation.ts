@@ -12,8 +12,8 @@ interface Item {
   readonly type: string;
   readonly runId: string | undefined;
   readonly messageId: string | undefined;
-  readonly requestId: string | undefined;
   readonly text: string;
+  readonly isByUser: boolean;
 }
 
 interface Run {
@@ -21,40 +21,35 @@ interface Run {
   readonly messageId: string | undefined;
 }
 
-/** What this client keeps of one thread while a live view is open. Maps keep T3's order. */
+/** What this client keeps of one thread while it is open. Maps keep T3's order. */
 export interface Conversation {
   readonly sequence: number;
+  /** Where older history starts. Undefined when there is none. */
+  readonly olderCursor: string | undefined;
   readonly messages: ReadonlyMap<string, Message>;
   readonly items: ReadonlyMap<string, Item>;
   readonly runs: ReadonlyMap<string, Run>;
 }
 
-/** Finds the user's own words in a thread: a message sent, or a question answered. */
-export interface Anchor {
-  readonly messageId?: string;
-  readonly requestId?: string;
-}
+export type TurnStatus = "queued" | "starting" | "working" | "waiting" | "done" | "failed" | "stopped" | "unknown";
 
-export type ResponseStatus = "queued" | "starting" | "working" | "waiting" | "done" | "failed" | "stopped" | "unknown";
-
-export interface ResponseEntry {
+export interface TurnEntry {
   readonly id: string;
   /** `text` is Markdown from the agent. A step is a tool call, in one line. */
   readonly kind: "text" | "step" | "error";
   readonly text: string;
-  readonly isStreaming?: boolean;
 }
 
-export interface AgentResponse {
-  readonly status: ResponseStatus;
-  /** The message joined a turn that was already running. */
-  readonly hasJoined: boolean;
-  readonly isUndelivered: boolean;
-  readonly message: string;
-  readonly entries: readonly ResponseEntry[];
+/** One message and what the agent did after it. */
+export interface Turn {
+  readonly id: string;
+  /** Absent when it is older than what was loaded, or when the agent started by itself. */
+  readonly message?: { readonly text: string; readonly isByUser: boolean };
+  readonly status: TurnStatus;
+  readonly entries: readonly TurnEntry[];
 }
 
-const RUN_STATUSES: Record<string, ResponseStatus> = {
+const RUN_STATUSES: Record<string, TurnStatus> = {
   queued: "queued",
   preparing: "starting",
   starting: "starting",
@@ -81,10 +76,6 @@ const STEPS: Record<string, string> = {
   user_input_request: "Asked a question",
 };
 const MAX_STEP_LENGTH = 100;
-
-const deliveryFailureId = (requestId: string) => `turn-item:runtime-request-delivery-failure:${requestId}`;
-/** The ID T3 Code gives the message it makes of an answer. */
-const answerMessageId = (requestId: string) => `async-answer:${requestId}`;
 
 function stepText(type: string, item: JsonRecord): string {
   const detail =
@@ -121,7 +112,7 @@ function decodeItem(value: unknown): Item | undefined {
     text,
     runId: asString(item.runId),
     messageId: asString(item.messageId),
-    requestId: asString(item.requestId),
+    isByUser: item.createdBy !== "agent" && item.createdBy !== "system",
   };
 }
 
@@ -152,14 +143,35 @@ function withRun(runs: Conversation["runs"], value: unknown): Conversation["runs
 export function readConversation(value: unknown): Conversation {
   const snapshot = asRecord(value);
   const projection = asRecord(snapshot?.projection);
+  // The visible items are the timeline in order, also in a forked thread. The others can be undone.
   const visible = asArray(projection?.visibleTurnItems).map((row) => asRecord(row)?.item);
+  const items = visible.length > 0 ? visible : asArray(projection?.turnItems);
   return {
     sequence: asNumber(snapshot?.snapshotSequence) ?? 0,
+    olderCursor: asString(snapshot?.historyCursor),
     messages: asArray(projection?.messages).reduce<Conversation["messages"]>(withMessage, new Map()),
-    items: [...asArray(projection?.turnItems), ...visible].reduce<Conversation["items"]>(withItem, new Map()),
+    items: items.reduce<Conversation["items"]>(withItem, new Map()),
     runs: asArray(projection?.runs).reduce<Conversation["runs"]>(withRun, new Map()),
   };
 }
+
+/** Reads one page of older history. */
+export function readHistoryPage(value: unknown): Conversation {
+  const page = asRecord(value);
+  return readConversation({
+    historyCursor: page?.nextCursor,
+    projection: { messages: page?.messages, visibleTurnItems: page?.items },
+  });
+}
+
+/** Puts older history before what is loaded. What is loaded is newer, so it wins. */
+export const withOlder = (older: Conversation, loaded: Conversation): Conversation => ({
+  sequence: loaded.sequence,
+  olderCursor: older.olderCursor,
+  messages: new Map([...older.messages, ...loaded.messages]),
+  items: new Map([...older.items, ...loaded.items]),
+  runs: loaded.runs,
+});
 
 /**
  * Applies one item of `orchestration.subscribeThread`. Returns undefined when a piece of text is
@@ -206,53 +218,52 @@ export function applyThreadItem(conversation: Conversation, value: unknown): Con
 export const hasMessage = ({ messages, runs }: Conversation, messageId: string) =>
   messages.has(messageId) || [...runs.values()].some((run) => run.messageId === messageId);
 
-/** The agent's most recent words, to show what a reply is about. */
-export function lastAgentText({ messages }: Conversation): string | undefined {
-  const last = [...messages.values()].findLast(({ role, text }) => role === "assistant" && text.trim());
-  return last && visibleText(last.text);
+function entryOf({ messages }: Conversation, { id, type, text, messageId }: Item): TurnEntry | undefined {
+  if (type === "error") return { id, kind: "error", text };
+  if (type === "assistant_message") {
+    const current = (messageId && messages.get(messageId)?.text) || text;
+    return current ? { id, kind: "text", text: current } : undefined;
+  }
+  if (type === "proposed_plan") return text ? { id, kind: "text", text } : undefined;
+  return STEPS[type] && text ? { id, kind: "step", text } : undefined;
 }
 
-/** What the agent did after the user's words. Undefined while T3 Code does not show them. */
-export function responseTo(
-  { messages, items, runs }: Conversation,
-  { messageId, requestId }: Anchor,
-): AgentResponse | undefined {
-  const ownId = messageId ?? (requestId && answerMessageId(requestId)) ?? "";
-  const list = [...items.values()];
-  const ownRun = [...runs].find(([, run]) => run.messageId === ownId);
-  const index = Math.max(
-    list.findLastIndex((item) => item.type === "user_message" && item.messageId === ownId),
-    requestId ? list.findLastIndex((item) => item.type === "user_input_request" && item.requestId === requestId) : -1,
-  );
-  const anchor = list[index];
-  const message = messages.get(ownId);
-  if (!ownRun && !anchor && !message) return undefined;
-
-  const runId = ownRun?.[0] ?? anchor?.runId;
-  const run = ownRun?.[1] ?? (runId ? runs.get(runId) : undefined);
-  // A queued message can stand in the middle of the turn before it, so its own run decides.
-  const following = ownRun
-    ? list.filter((item) => item.runId === runId && item.messageId !== ownId)
-    : anchor
-      ? list.slice(index + 1)
-      : [];
-
-  const entries = following.flatMap((item): ResponseEntry[] => {
-    const { id, type } = item;
-    if (type === "error") return [{ id, kind: "error", text: item.text }];
-    if (type === "assistant_message") {
-      const source = item.messageId ? messages.get(item.messageId) : undefined;
-      const text = source?.text || item.text;
-      return text ? [{ id, kind: "text", text, isStreaming: source?.isStreaming ?? false }] : [];
-    }
-    if (type === "proposed_plan") return item.text ? [{ id, kind: "text", text: item.text }] : [];
-    return STEPS[type] && item.text ? [{ id, kind: "step", text: item.text }] : [];
-  });
-  return {
-    status: (run && RUN_STATUSES[run.status]) ?? "unknown",
-    hasJoined: !ownRun && messageId !== undefined,
-    isUndelivered: requestId !== undefined && items.has(deliveryFailureId(requestId)),
-    message: visibleText(message?.text ?? (anchor?.type === "user_message" ? anchor.text : "")),
-    entries,
+/** The thread as messages and the agent's responses, oldest first. Queued messages come last. */
+export function turnsOf(conversation: Conversation): readonly Turn[] {
+  const { items, runs, messages } = conversation;
+  const groups: { id: string; runId?: string; message?: Turn["message"]; entries: TurnEntry[] }[] = [];
+  // Items of one run can stand between those of another, so each run has its own latest group.
+  const latestOfRun = new Map<string, (typeof groups)[number]>();
+  const queued = new Set([...runs.values()].flatMap((run) => (run.status === "queued" ? (run.messageId ?? []) : [])));
+  const start = (group: (typeof groups)[number]) => {
+    groups.push(group);
+    if (group.runId) latestOfRun.set(group.runId, group);
+    return group;
   };
+
+  for (const item of items.values()) {
+    const run = item.runId ? { runId: item.runId } : {};
+    if (item.type === "user_message") {
+      if (item.messageId && queued.has(item.messageId)) continue;
+      const text = (item.messageId && messages.get(item.messageId)?.text) || item.text;
+      const message = { text: visibleText(text), isByUser: item.isByUser };
+      start({ id: item.messageId ?? item.id, ...run, message, entries: [] });
+      continue;
+    }
+    const entry = entryOf(conversation, item);
+    if (!entry) continue;
+    const group = item.runId ? latestOfRun.get(item.runId) : groups.at(-1);
+    (group ?? start({ id: item.id, ...run, entries: [] })).entries.push(entry);
+  }
+
+  const turns = groups.map(({ id, runId, message, entries }): Turn => {
+    const isLatestOfRun = runId !== undefined && latestOfRun.get(runId)?.id === id;
+    const status = (isLatestOfRun && RUN_STATUSES[runs.get(runId)?.status ?? ""]) || "unknown";
+    return { id, status, entries, ...(message && { message }) };
+  });
+  for (const id of queued) {
+    const text = messages.get(id)?.text ?? [...items.values()].find((item) => item.messageId === id)?.text;
+    turns.push({ id, status: "queued", entries: [], message: { text: visibleText(text ?? ""), isByUser: true } });
+  }
+  return turns;
 }

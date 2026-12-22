@@ -4,19 +4,19 @@ Status: approved. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 
 ## Modules
 
-| Path                | Responsibility                                                                                                                                                                                                                           |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/t3/`           | All T3 knowledge: pairing, key proofs, renewal, RPC, decoding, thread ordering, responding. ESLint blocks Raycast imports here. No new runtime dependency. Exports one client with typed states; the rest of the app sees no wire types. |
-| `src/threads.tsx`   | The list. Renders the client's state.                                                                                                                                                                                                    |
-| `src/request.tsx`   | One request: full text, reason, warnings, actions.                                                                                                                                                                                       |
-| `src/connection.ts` | Loads and saves the pairing in Raycast storage. React hook that opens the client on mount and closes it on unmount.                                                                                                                      |
-| `src/question.tsx`  | The form for an agent's questions.                                                                                                                                                                                                       |
-| `src/reply.tsx`     | The form for a message to a thread.                                                                                                                                                                                                      |
-| `src/live.tsx`      | What the agent does after a message or an answer, as it happens.                                                                                                                                                                         |
-| `src/drafts.ts`     | Keeps text that was not confirmed as sent in Raycast storage.                                                                                                                                                                            |
-| `src/markdown.ts`   | Shows text from agents without letting it format, link, load images or run out of view.                                                                                                                                                  |
-| `src/t3-app.tsx`    | Opens threads in the desktop app or the browser.                                                                                                                                                                                         |
-| `src/pair.tsx`      | The Connect to Server form.                                                                                                                                                                                                              |
+| Path                   | Responsibility                                                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/t3/`              | All T3 knowledge: pairing, key proofs, renewal, RPC, decoding, thread ordering, responding. ESLint blocks Raycast imports here. No new runtime dependency. Exports one client with typed states; the rest of the app sees no wire types. |
+| `src/threads.tsx`      | The list. Renders the client's state.                                                                                                                                                                                                    |
+| `src/request.tsx`      | One request: full text, reason, warnings, actions.                                                                                                                                                                                       |
+| `src/connection.ts`    | Loads and saves the pairing in Raycast storage. React hook that opens the client on mount and closes it on unmount.                                                                                                                      |
+| `src/question.tsx`     | The form for an agent's questions.                                                                                                                                                                                                       |
+| `src/reply.tsx`        | Sends messages without losing or doubling them, and the form for longer ones.                                                                                                                                                            |
+| `src/conversation.tsx` | A thread with its messages and responses, as they happen, and the field to write in.                                                                                                                                                     |
+| `src/drafts.ts`        | Keeps text that was not confirmed as sent in Raycast storage.                                                                                                                                                                            |
+| `src/markdown.ts`      | Shows text from agents without letting it format, link, load images or run out of view.                                                                                                                                                  |
+| `src/t3-app.tsx`       | Opens threads in the desktop app or the browser.                                                                                                                                                                                         |
+| `src/pair.tsx`         | The Connect to Server form.                                                                                                                                                                                                              |
 
 ## Connecting
 
@@ -105,25 +105,28 @@ Status: approved and built. Checked in the source of 0.1.17.
 - All questions of a request are in one form, as on iOS. Nothing is chosen in advance. `⌘↵` sends them together. Optional questions are marked and can be left empty.
 - T3 answers a `live` question inside the waiting turn. For a `message` question it sends the answer to the thread as a message. The form is the same, and only `message` questions get "Dismiss Without Answering", with a confirmation.
 - `not_resumable`, missing or unreadable questions cannot be answered here. The screen says why and offers T3 Code.
-- After sending, the screen shows the same steps as an approval: sending, recorded, agent continued. Then it becomes the live view. Failures, "already answered" and "expired" are named as they are there.
+- After sending, the screen shows the same steps as an approval: sending, recorded, agent continued. Then it becomes the conversation. Failures, "already answered" and "expired" are named as they are there.
 
-**Reply.** `⌘R` on any listed thread opens a form with one text field. The message always goes to the listed thread, never to a subagent.
+**Reply.** The search field of the conversation is where messages are written, because Raycast has no other input next to text. `⌘R` there opens a form for several lines and takes along what was typed. The message always goes to the listed thread, never to a subagent.
 
 | Thread                                        | What the reply does                                                                         |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Not running                                   | Starts a new turn                                                                           |
 | Running                                       | "Send" uses T3's `auto`: it joins the turn if the agent supports that, otherwise T3 decides |
 | Running, second action "Send After This Turn" | Waits in T3's queue                                                                         |
-| Waiting for an approval or an answer          | Always queued. The form says that the request stays open and offers to open it              |
+| Waiting for an approval or an answer          | Always queued. The view says that the request stays open and offers to open it              |
 
 - T3's apps join the running turn by default too. In them, a message during an approval also declines that approval. This extension never does that.
 - `auto` restarts the turn only for an agent that supports neither joining nor queueing. No agent adapter found in 0.1.17 is like that.
-- After sending, the client reads the thread and looks for its own message. The confirmation then says what T3 did: "The agent is working", "Added to the running turn" or "Queued". Then the live view opens.
+- After sending, the message appears in the conversation, with what T3 did with it as its status.
 
-**Live view.** After a reply or an answered question, a view stays open in which the agent's response appears as it is written.
+**Conversation.** `↵` on a thread opens it, unless the thread waits for an approval or an answer. `⌘R` opens it from every view.
 
-- Top to bottom: the status, the user's message, the agent's text. Tool calls are one short line each. The reply form shows the agent's last message, so that it is clear what the reply is about. Earlier history stays in T3 Code.
-- `⌘R` replies again. A new question or approval can be opened from here. `Esc` goes back to where the reply was started. The agent does not depend on the view being open.
+- One row for each message of the user, newest first, because Raycast cannot scroll to the end by itself. Next to it stand the message as a quote and the agent's response below. Tool calls in a row become one line with their number.
+- Raycast draws lists, forms and Markdown only. Bubbles, colors behind text and text on the right are not possible. Bubbles drawn as an image would lose selectable text, so they are not used.
+- The newest response keeps its row ID, so it stays selected while the agent writes. An open request stands above it.
+- "Load Older Messages" reads the pages before the loaded part from `/api/orchestration/threads/:id/history` with T3's cursor.
+- A subagent's thread can only be read.
 - A queued message shows "Queued" until its turn starts.
 - The client asks `subscribeThread` for `acceptTextDeltas` and places each piece by its `offset`. If a piece is missing, it reads the thread again instead of showing text with a gap. The view redraws a few times per second at most.
 
@@ -133,7 +136,7 @@ Status: approved and built. Checked in the source of 0.1.17.
 - Hidden characters are named, as in approvals. An unfinished code block is closed while the text is still arriving.
 - Approvals keep showing commands exactly as text, without any formatting.
 
-**When sending fails.** The form stays open with everything typed. Text is also saved in Raycast's storage before sending and deleted once T3 confirms it, so that closing the window does not lose it. After a lost reply the client looks for the message by its ID. If it cannot be found, the user can press Send again. Unchanged text keeps its command ID, which T3 carries out only once, so it cannot arrive twice. Nothing is sent again by itself.
+**When sending fails.** The text stays where it was typed. Text is also saved in Raycast's storage before sending and deleted once T3 confirms it, so that closing the window does not lose it. After a lost reply the client looks for the message by its ID. If it cannot be found, the user can press Send again. Unchanged text keeps its command ID, which T3 carries out only once, so it cannot arrive twice. Nothing is sent again by itself.
 
 **If a question closes first.** An answer that was typed but not sent is kept as a reply draft for the thread, as T3's apps do.
 
@@ -168,7 +171,7 @@ Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing
 
 ## Verified against 0.1.17, read-only
 
-Over loopback and over a T3 Connect hostname: pairing with a key, renewal, refusal of a used code, refusal of the token without its key, the socket and the thread list. Live updates were seen over loopback only. With a read-only pairing over loopback: following a working thread and reading an answered question. Text that grows piece by piece was not seen there, only in tests.
+Over loopback and over a T3 Connect hostname: pairing with a key, renewal, refusal of a used code, refusal of the token without its key, the socket and the thread list. Live updates were seen over loopback only. With a read-only pairing over loopback: following a working thread, loading older messages and reading an answered question. Text that grows piece by piece was not seen there, only in tests.
 
 ## Not verified yet
 

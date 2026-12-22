@@ -18,7 +18,7 @@ import { PairForm } from "./pair";
 import { STATUS_TAGS } from "./status";
 import type { Pairing, T3Client, ThreadRow, ThreadSection } from "./t3";
 import { OpenThreadActions } from "./t3-app";
-import { ReplyAction, RequestActions } from "./thread-actions";
+import { ConversationAction, RequestActions } from "./thread-actions";
 
 const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
   { id: "needs-you", title: "Needs You" },
@@ -173,8 +173,8 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
       actions={
         <ActionPanel>
           <RequestActions client={client} row={row} pairing={pairing} />
+          <ConversationAction client={client} row={row} pairing={pairing} />
           <OpenThreadActions pairing={pairing} threadId={row.id} />
-          <ReplyAction client={client} row={row} pairing={pairing} />
           {serverActions}
         </ActionPanel>
       }

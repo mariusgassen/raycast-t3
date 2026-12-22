@@ -1,100 +1,128 @@
 import { Action, ActionPanel, Form, Icon, showToast, Toast } from "@raycast/api";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadDraft, removeDraft, replyDraftKey, saveDraft, type ReplyDraft } from "./drafts";
-import { LiveView } from "./live";
-import { lastAgentText, prepareReply, toT3Error, type Reply, type ReplyMode } from "./t3";
+import { prepareReply, toT3Error, type ReplyMode, type ThreadRow } from "./t3";
 import { OpenThreadActions } from "./t3-app";
 import { RequestActions, type ThreadProps } from "./thread-actions";
 
-const MAX_CONTEXT_LENGTH = 1_500;
+/** A message cannot answer a request, so it waits for the turn to end instead of joining it. */
+export const isWaiting = (row: ThreadRow) => row.approval !== undefined || row.question !== undefined;
 
-function shorten(text: string): string {
-  const characters = Array.from(text.trim());
-  return characters.length > MAX_CONTEXT_LENGTH ? `…${characters.slice(-MAX_CONTEXT_LENGTH).join("")}` : text.trim();
+/** What a view starts with when it takes over from another one. */
+export interface ReplyStart {
+  readonly text?: string;
+  /** The saved draft that `text` already accounts for. */
+  readonly draft?: string | undefined;
 }
 
-export function ReplyForm(props: ThreadProps) {
-  const { client, pairing } = props;
-  const { phase, rows } = useSyncExternalStore(client.subscribe, client.getState);
-  const row = rows.find(({ id }) => id === props.row.id) ?? props.row;
-  const draftKey = replyDraftKey(pairing.environmentId, row.id);
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string>();
-  const [agentText, setAgentText] = useState<string>();
+/**
+ * The text of a message and what sending it needs. Text is saved until T3 Code confirms it, together
+ * with its IDs, so that sending it again from any view cannot deliver it twice.
+ */
+export function useReply({ client, row, pairing }: ThreadProps, isOneLine: boolean, start: ReplyStart = {}) {
+  const threadId = row.id;
+  const draftKey = replyDraftKey(pairing.environmentId, threadId);
+  const [text, setText] = useState(start.text ?? "");
+  const [draft, setDraft] = useState(start.draft);
   const [isSending, setIsSending] = useState(false);
-  const [sent, setSent] = useState<Reply>();
-  /** A reply that may have arrived. Its IDs keep the same text from arriving twice. */
-  const previous = useRef<Reply>(undefined);
   const isBusy = useRef(false);
+  const startDraft = start.draft;
 
   useEffect(() => {
     let isCurrent = true;
     const restore = async () => {
-      const draft = await loadDraft<ReplyDraft>(draftKey);
-      if (!draft || !isCurrent) return;
-      if (draft.reply && (await client.hasArrived(draft.reply).catch(() => false))) {
+      const saved = await loadDraft<ReplyDraft>(draftKey);
+      if (!saved) return;
+      if (saved.reply && (await client.hasArrived(saved.reply).catch(() => false))) {
         await removeDraft(draftKey);
         return;
       }
-      if (!isCurrent || isBusy.current) return;
-      previous.current = draft.reply;
-      setText((typed) => typed || draft.text);
+      if (!isCurrent || isBusy.current || saved.text === startDraft) return;
+      if (isOneLine && saved.text.includes("\n")) return;
+      setDraft(saved.text);
+      setText((typed) =>
+        typed && typed !== saved.text ? `${saved.text}${isOneLine ? " " : "\n\n"}${typed}` : saved.text,
+      );
     };
     void restore();
-    client.loadConversation(props.row.id).then(
-      (conversation) => isCurrent && setAgentText(lastAgentText(conversation)),
-      // Only context is missing then, and sending still works.
-      () => {},
-    );
     return () => void (isCurrent = false);
-  }, [client, draftKey, props.row.id]);
+  }, [client, draftKey, isOneLine, startDraft]);
 
-  async function send(mode: ReplyMode) {
-    if (isBusy.current) return;
-    if (!text.trim()) return setError("Write a message first");
+  /** Returns whether T3 Code has the message. */
+  async function send(mode: ReplyMode): Promise<boolean> {
+    if (isBusy.current || !text.trim()) return false;
     isBusy.current = true;
     setIsSending(true);
     const toast = await showToast({ style: Toast.Style.Animated, title: "Sending…" });
-    const reply = prepareReply(row.id, text, previous.current);
     try {
+      const saved = await loadDraft<ReplyDraft>(draftKey);
+      if (saved && saved.text !== text && saved.text !== draft) {
+        toast.style = Toast.Style.Failure;
+        toast.title = "This thread has unsent text";
+        toast.message = "Press ⌘R to see it together with this message.";
+        return false;
+      }
+      const reply = prepareReply(threadId, text, saved?.reply);
       await saveDraft(draftKey, { text, reply });
-      previous.current = reply;
-      if ((await client.send(reply, mode)) === "accepted") {
-        await removeDraft(draftKey);
-        toast.style = Toast.Style.Success;
-        toast.title = "Message sent";
-        setSent(reply);
-        return;
+      setDraft(text);
+      try {
+        if ((await client.send(reply, mode)) === "accepted") {
+          await removeDraft(draftKey);
+          toast.style = Toast.Style.Success;
+          toast.title = "Message sent";
+          // Keeps what was typed while this message was on its way.
+          setText((current) => (current === text ? "" : current));
+          return true;
+        }
+      } catch (cause) {
+        const { code } = toT3Error(cause);
+        // T3 Code remembers a refused command, so another try needs new IDs.
+        if (code === "rejected" || code === "missing-scope") await saveDraft(draftKey, { text });
+        throw cause;
       }
       toast.style = Toast.Style.Failure;
       toast.title = "Unknown if your message arrived";
       toast.message = "Your text is still here. Sending it again cannot deliver it twice.";
     } catch (cause) {
-      const { code, message } = toT3Error(cause);
-      if (code === "rejected" || code === "missing-scope") {
-        // T3 Code remembers a refused command, so another try needs new IDs.
-        previous.current = undefined;
-        await saveDraft(draftKey, { text });
-      }
       toast.style = Toast.Style.Failure;
       toast.title = "Not sent";
-      toast.message = message;
+      toast.message = toT3Error(cause).message;
     } finally {
       isBusy.current = false;
       setIsSending(false);
     }
+    return false;
   }
 
-  if (sent) return <LiveView {...props} threadId={sent.threadId} anchor={{ messageId: sent.messageId }} />;
+  return { text, setText, draft, isSending, send };
+}
 
-  const isWaiting = row.approval !== undefined || row.question !== undefined;
+export interface ReplyFormProps extends ThreadProps {
+  readonly start: ReplyStart;
+  readonly onSent: () => void;
+}
+
+/** For messages of several lines. Opens from the conversation and returns to it. */
+export function ReplyForm({ start, onSent, ...props }: ReplyFormProps) {
+  const { client, pairing } = props;
+  const { phase, rows } = useSyncExternalStore(client.subscribe, client.getState);
+  const row = rows.find(({ id }) => id === props.row.id) ?? props.row;
+  const { text, setText, isSending, send } = useReply({ ...props, row }, false, start);
+  const [error, setError] = useState<string>();
+
+  async function submit(mode: ReplyMode) {
+    if (!text.trim()) return setError("Write a message first");
+    if (await send(mode)) onSent();
+  }
+
+  const mustWait = isWaiting(row);
   const isRunning = row.section === "working";
   const notes = [
     phase !== "live" && "Not connected to T3 Code. You can send once the connection is back.",
     !client.canRespond && "This connection cannot send messages. Pair again with the command shown there.",
-    isWaiting &&
+    mustWait &&
       "This thread waits for your answer. A message does not answer it: the request stays open and the message waits for the turn to end.",
-    !isWaiting && isRunning && "The agent is working. Your message joins the running turn.",
+    !mustWait && isRunning && "The agent is working. Your message joins the running turn.",
   ].filter(Boolean);
 
   return (
@@ -103,13 +131,13 @@ export function ReplyForm(props: ThreadProps) {
       isLoading={isSending || phase !== "live"}
       actions={
         <ActionPanel>
-          {!isWaiting && <Action.SubmitForm title="Send" icon={Icon.Airplane} onSubmit={() => send("auto")} />}
-          {(isWaiting || isRunning) && (
+          {!mustWait && <Action.SubmitForm title="Send" icon={Icon.Airplane} onSubmit={() => submit("auto")} />}
+          {(mustWait || isRunning) && (
             <Action.SubmitForm
               title="Send After This Turn"
               icon={Icon.Clock}
-              shortcut={isWaiting ? undefined : { modifiers: ["cmd", "shift"], key: "return" }}
-              onSubmit={() => send("queue")}
+              shortcut={mustWait ? undefined : { modifiers: ["cmd", "shift"], key: "return" }}
+              onSubmit={() => submit("queue")}
             />
           )}
           <RequestActions {...props} row={row} />
@@ -117,7 +145,6 @@ export function ReplyForm(props: ThreadProps) {
         </ActionPanel>
       }
     >
-      {agentText && <Form.Description title="Agent" text={shorten(agentText)} />}
       <Form.TextArea
         id="message"
         title="Message"

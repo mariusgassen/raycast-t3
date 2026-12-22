@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyThreadItem, lastAgentText, readConversation, responseTo, type Conversation } from "./conversation";
+import {
+  applyThreadItem,
+  readConversation,
+  readHistoryPage,
+  turnsOf,
+  withOlder,
+  type Conversation,
+} from "./conversation";
 
 const event = (type: string, payload: object, sequence = 11) => ({ kind: "event", sequence, event: { type, payload } });
 const said = (id: string, text: string, runId = "run-1") => ({
@@ -18,8 +25,8 @@ const apply = (conversation: Conversation, ...items: unknown[]) =>
     return next;
   }, conversation);
 
-describe("responseTo", () => {
-  it("shows what comes after a message that joined a running turn", () => {
+describe("turnsOf", () => {
+  it("starts a new turn at each message, also at one that joined a running turn", () => {
     const conversation = read({
       messages: [{ id: "me", role: "user", text: "Hello" }],
       runs: [{ id: "run-1", status: "running", userMessageId: "first" }],
@@ -30,68 +37,83 @@ describe("responseTo", () => {
         said("b", "Hi"),
       ],
     });
-    expect(responseTo(conversation, { messageId: "me" })).toEqual({
-      status: "working",
-      hasJoined: true,
-      isUndelivered: false,
-      message: "Hello",
-      entries: [
-        { id: "c", kind: "step", text: "Ran npm test" },
-        { id: "item-b", kind: "text", text: "Hi", isStreaming: false },
-      ],
-    });
+    expect(turnsOf(conversation)).toEqual([
+      { id: "item-a", status: "unknown", entries: [{ id: "item-a", kind: "text", text: "Before" }] },
+      {
+        id: "me",
+        status: "working",
+        message: { text: "Hello", isByUser: true },
+        entries: [
+          { id: "c", kind: "step", text: "Ran npm test" },
+          { id: "item-b", kind: "text", text: "Hi" },
+        ],
+      },
+    ]);
   });
 
-  it("keeps a queued message apart from the turn before it", () => {
+  it("puts queued messages last, and keeps their turn apart once it runs", () => {
     let conversation = read({
+      messages: [{ id: "me", role: "user", text: "Hello" }],
       runs: [
         { id: "run-1", status: "running", userMessageId: "first" },
         { id: "run-2", status: "queued", userMessageId: "me" },
       ],
-      turnItems: [{ ...mine, runId: "run-2" }, said("a", "Still the first turn")],
+      turnItems: [said("a", "One"), { ...mine, runId: "run-2" }, said("b", "Two")],
     });
-    expect(responseTo(conversation, { messageId: "me" })).toMatchObject({ status: "queued", entries: [] });
+    expect(turnsOf(conversation)).toMatchObject([
+      { status: "working", entries: [{ text: "One" }, { text: "Two" }] },
+      { id: "me", status: "queued", message: { text: "Hello" }, entries: [] },
+    ]);
     conversation = apply(
       conversation,
       event("run.updated", { id: "run-2", status: "completed", userMessageId: "me" }),
-      event("turn-item.updated", said("b", "Second", "run-2")),
+      event("turn-item.updated", said("c", "Three", "run-2")),
     );
-    expect(responseTo(conversation, { messageId: "me" })).toMatchObject({
-      status: "done",
-      hasJoined: false,
-      entries: [{ text: "Second" }],
-    });
+    expect(turnsOf(conversation)).toMatchObject([
+      { entries: [{ text: "One" }, { text: "Two" }] },
+      { id: "me", status: "done", entries: [{ text: "Three" }] },
+    ]);
   });
 
-  it("starts at an answered question, with or without a message for it", () => {
-    const asked = { id: "ask", type: "user_input_request", requestId: "r", runId: "run-1" };
-    const runs = [{ id: "run-1", status: "running" }];
-    const without = read({ runs, turnItems: [said("a", "Before"), asked, said("b", "After")] });
-    expect(responseTo(without, { requestId: "r" })?.entries).toMatchObject([{ text: "After" }]);
-    const answer = { ...mine, messageId: "async-answer:r", text: "Which?\nRed" };
-    const withMessage = read({ runs, turnItems: [asked, said("a", "Between"), answer, said("b", "After")] });
-    expect(responseTo(withMessage, { requestId: "r" })).toMatchObject({
-      message: "Which?\nRed",
-      entries: [{ text: "After" }],
+  it("shows a queued message that is not in the timeline yet", () => {
+    const conversation = read({
+      messages: [{ id: "me", role: "user", text: "Hello" }],
+      runs: [{ id: "run-2", status: "queued", userMessageId: "me" }],
     });
+    expect(turnsOf(conversation)).toMatchObject([{ id: "me", status: "queued", message: { text: "Hello" } }]);
   });
 
-  it("shows errors, and that an answer was not delivered", () => {
-    const failure = {
-      id: "turn-item:runtime-request-delivery-failure:r",
-      type: "error",
-      failure: { message: "Not confirmed." },
-    };
-    const conversation = read({ turnItems: [{ id: "ask", type: "user_input_request", requestId: "r" }, failure] });
-    expect(responseTo(conversation, { requestId: "r" })).toMatchObject({
-      isUndelivered: true,
-      entries: [{ kind: "error", text: "Not confirmed." }],
+  it("takes the visible timeline over the raw items, and marks what the user did not write", () => {
+    const conversation = read({
+      turnItems: [said("undone", "Undone"), said("a", "Kept")],
+      visibleTurnItems: [{ item: { ...mine, createdBy: "agent" } }, { item: said("a", "Kept") }],
     });
+    expect(turnsOf(conversation)).toMatchObject([{ message: { isByUser: false }, entries: [{ text: "Kept" }] }]);
   });
 
-  it("knows nothing about a message that is not there", () => {
-    expect(responseTo(readConversation(null), { messageId: "me" })).toBeUndefined();
-    expect(responseTo(read({ messages: "x", turnItems: [null, 1] }), { requestId: "r" })).toBeUndefined();
+  it("shows errors, such as an answer that was not delivered", () => {
+    const failure = { id: "f", type: "error", failure: { message: "Not confirmed." }, runId: "run-1" };
+    expect(turnsOf(read({ turnItems: [mine, failure] }))[0]?.entries).toEqual([
+      { id: "f", kind: "error", text: "Not confirmed." },
+    ]);
+  });
+
+  it("puts older pages first", () => {
+    const loaded = readConversation({
+      snapshotSequence: 10,
+      historyCursor: "c1",
+      projection: { visibleTurnItems: [{ item: said("b", "New") }] },
+    });
+    expect(loaded.olderCursor).toBe("c1");
+    const page = readHistoryPage({ items: [{ item: mine }, { item: said("a", "Old") }], nextCursor: null });
+    const all = withOlder(page, loaded);
+    expect(all).toMatchObject({ sequence: 10, olderCursor: undefined });
+    expect(turnsOf(all)).toMatchObject([{ id: "me", entries: [{ text: "Old" }, { text: "New" }] }]);
+  });
+
+  it("reads nothing from damaged data", () => {
+    expect(turnsOf(readConversation(null))).toEqual([]);
+    expect(turnsOf(read({ messages: "x", turnItems: [null, 1, { id: "new", type: "new_kind" }] }))).toEqual([]);
   });
 });
 
@@ -106,8 +128,7 @@ describe("applyThreadItem", () => {
     const next = apply(start, delta({ offset: 3, chunk: "lo" }), delta({ offset: 5, chunk: "!", done: true }));
     expect(next.messages.get("a")).toEqual({ role: "assistant", text: "Hello!", isStreaming: false });
     expect(next.sequence).toBe(12);
-    expect(responseTo(next, { messageId: "me" })?.entries[0]).toMatchObject({ text: "Hello!" });
-    expect(lastAgentText(next)).toBe("Hello!");
+    expect(turnsOf(next)[0]?.entries[0]).toMatchObject({ text: "Hello!" });
   });
 
   it("adds to a plan and leaves out reasoning", () => {

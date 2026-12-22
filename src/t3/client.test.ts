@@ -515,6 +515,13 @@ describe("send", () => {
 });
 
 describe("follow", () => {
+  it("loads older history from T3 Code's cursor", async () => {
+    const target = await live();
+    server.snapshot = { items: [], nextCursor: "next" };
+    expect(await target.loadOlder("t", "a/b=")).toMatchObject({ olderCursor: "next" });
+    expect(server.httpRequests.at(-1)?.path).toBe("/api/orchestration/threads/t/history?cursor=a%2Fb%3D");
+  });
+
   const snapshot = (text: string, snapshotSequence: number) => ({
     snapshotSequence,
     projection: { messages: [{ id: "m", role: "assistant", text, streaming: true }] },

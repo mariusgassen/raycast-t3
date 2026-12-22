@@ -6,10 +6,10 @@ Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Co
 
 ## Commands
 
-| Command      | What it does                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------- |
-| Threads      | Lists your threads live, those that need you first. Approve or decline requests, answer questions, and reply. |
-| Open T3 Code | Opens the T3 Code desktop app or brings it to the front.                                                      |
+| Command      | What it does                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Threads      | Lists your threads live, those that need you first. Approve or decline requests, answer questions, read the conversation and reply. |
+| Open T3 Code | Opens the T3 Code desktop app or brings it to the front.                                                                            |
 
 ## Requirements
 
@@ -32,8 +32,10 @@ The pairing lets the extension read your threads, answer requests and send messa
 ## Answer and reply
 
 - `↵` on a thread marked **Input** shows the agent's questions. `⌘↵` sends your answers.
-- `⌘R` on any thread writes a message. If the agent is working, the message joins the running turn. "Send After This Turn" waits instead. While the thread waits for an approval or an answer, the message always waits and the request stays open.
-- After sending, the agent's response appears as it is written. Links in it are shown with their address but cannot be clicked, and images are not loaded.
+- `↵` on any other thread opens the conversation, newest first. `⌘R` does so everywhere. Each entry shows your message as a quote and the agent's formatted response below it, as it is written.
+- Type in the search field and press `↵` to send. `⌘R` opens a larger field for several lines. If the agent is working, the message joins the running turn, and "Send After This Turn" waits instead. While the thread waits for an approval or an answer, the message always waits and the request stays open.
+- `⌘Y` shows an entry in full width, `⌘L` loads older messages, and `⌘B` opens the thread in the browser.
+- Links are shown with their address but cannot be clicked, and images are not loaded.
 - If sending fails, your text is kept.
 
 T3 Code requires each message to name one of its own sources and has none for other clients. Messages from this extension are stored as `web`.
