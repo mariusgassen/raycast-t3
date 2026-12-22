@@ -33,6 +33,8 @@ The pairing lets the extension read your threads, answer requests and send messa
 
 The list has T3 Code's sections: pinned, active, working, snoozed and settled. Threads that need you stand on top. `⌘S` settles a thread or takes it back, and "Load Older Threads" at the end shows more settled ones.
 
+Each row shows the project, the server, linked pull requests, the model, the status and the time. The pull request's icon and color show whether it is open, a draft, closed or merged. Point at it for titles and checks. With several, it shows how many there are. The search also finds servers, models and pull request numbers.
+
 ## Answer and reply
 
 - `↵` on a thread marked **Input** shows the agent's questions. `⌘↵` sends your answers.

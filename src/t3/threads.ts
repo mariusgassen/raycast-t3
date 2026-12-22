@@ -1,4 +1,5 @@
 import { asArray, asNumber, asRecord, asString, asTime, type JsonRecord } from "./json";
+import { decodePullRequests, modelName, type PullRequest } from "./pull-request";
 
 interface ThreadShell {
   readonly id: string;
@@ -28,6 +29,8 @@ interface ThreadShell {
   readonly createdAt: number;
   readonly snoozedAt: number | undefined;
   readonly snoozedUntil: number | undefined;
+  readonly model: string | undefined;
+  readonly pullRequests: readonly PullRequest[];
 }
 
 export interface ThreadList {
@@ -52,6 +55,10 @@ export interface ThreadRow {
   readonly id: string;
   readonly title: string;
   readonly project: string;
+  /** For the user to read. Undefined if the server did not say. */
+  readonly model: string | undefined;
+  /** Open ones first. */
+  readonly pullRequests: readonly PullRequest[];
   readonly section: ThreadSection;
   readonly status: ThreadStatus;
   readonly isRunning: boolean;
@@ -76,6 +83,7 @@ function decodeThread(value: unknown): ThreadShell | undefined {
   const request = asRecord(thread.pendingRuntimeRequest);
   const requestId = asString(request?.id);
   const tasks = asArray(thread.pendingBackgroundTasks);
+  const model = asString(asRecord(thread.modelSelection)?.model);
   const completedAt = asTime(thread.latestRunCompletedAt);
   const createdAt = asTime(request?.createdAt);
   const activity = [completedAt, createdAt, asTime(thread.latestRunRequestedAt), asTime(thread.latestUserMessageAt)];
@@ -109,6 +117,8 @@ function decodeThread(value: unknown): ThreadShell | undefined {
     createdAt: asTime(thread.createdAt) ?? 0,
     snoozedAt: asTime(thread.snoozedAt),
     snoozedUntil: asTime(thread.snoozedUntil),
+    model: model && modelName(model),
+    pullRequests: decodePullRequests(thread),
   };
 }
 
@@ -326,6 +336,8 @@ export function threadRows({ threads, projects }: ThreadList, now = Date.now()):
       id: thread.id,
       title: thread.title,
       project: (thread.projectId && projects.get(thread.projectId)) || "No project",
+      model: thread.model,
+      pullRequests: thread.pullRequests,
       section,
       status,
       isRunning: SECTION_OF[status] === "working",
