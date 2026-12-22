@@ -75,20 +75,20 @@ export function PairForm({ address: initialAddress, configuredCode, onPaired }: 
   }, []);
 
   // Raycast's own copy action would close the window, and with it this form.
-  async function copy() {
-    await Clipboard.copy(pairCommand(address));
+  async function copy(text: string) {
+    await Clipboard.copy(text);
     await showToast({ style: Toast.Style.Success, title: "Command copied", message: "Run it on your server" });
   }
 
-  const copyCommand = (
+  const command = pairCommand(address);
+  const copyCommand = command && (
     <Action
       title="Copy Pairing Command"
       icon={Icon.Clipboard}
       shortcut={Keyboard.Shortcut.Common.Copy}
-      onAction={copy}
+      onAction={() => copy(command)}
     />
   );
-  // Until there is a code to submit, the command is what the user needs.
   const needsCommand = !code.trim() && !address.includes("token=");
 
   return (
@@ -98,7 +98,7 @@ export function PairForm({ address: initialAddress, configuredCode, onPaired }: 
       actions={
         <ActionPanel>
           {needsCommand && copyCommand}
-          <Action.SubmitForm title="Connect" icon={Icon.Link} onSubmit={connect} />
+          {!needsCommand && <Action.SubmitForm title="Connect" icon={Icon.Link} onSubmit={connect} />}
           {!needsCommand && copyCommand}
         </ActionPanel>
       }
@@ -106,13 +106,16 @@ export function PairForm({ address: initialAddress, configuredCode, onPaired }: 
       <Form.TextField
         id="address"
         autoFocus
-        title="Address or Link"
+        title="Server"
         placeholder="t3.example.com"
         info="The address you open T3 Code with. You can also paste a pairing link here."
         value={address}
         onChange={(next) => change(address, next, setAddress)}
       />
-      <Form.Description title="Get a Code" text="Copy the command with ⌘⇧C and run it on your server." />
+      <Form.Description
+        title="Get a Code"
+        text={command ? "Copy the command with ⌘⇧C and run it on your server." : "Enter your server first."}
+      />
       <Form.PasswordField
         id="code"
         title="Pairing Code"

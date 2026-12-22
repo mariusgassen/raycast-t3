@@ -30,7 +30,7 @@
     {
       "name": "server",
       "title": "Server",
-      "description": "The address of your T3 Code server, or a pairing link. A new link connects the next time you open Threads.",
+      "description": "The address of your T3 Code server, or a pairing link. Nothing connects here: open Threads to connect and see the result.",
       "type": "textfield",
       "required": false,
       "placeholder": "t3.example.com or the pairing link"
@@ -38,7 +38,7 @@
     {
       "name": "pairingCode",
       "title": "Pairing Code",
-      "description": "Only needed if you entered an address. A code works once, and Raycast keeps the access it gives.",
+      "description": "Only needed with an address. It is used once, the next time you open Threads.",
       "type": "password",
       "required": false
     }

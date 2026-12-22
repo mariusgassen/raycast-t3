@@ -63,7 +63,7 @@ describe("pairing", () => {
     const pairing = await pair({ origin: server.origin, code: "CODE" });
     const form = server.httpRequests.at(-1)?.form;
     expect(form?.get("scope")).toBe("orchestration:read orchestration:operate");
-    expect(form?.get("client_label")).toBe("Raycast (unofficial)");
+    expect(form?.get("client_label")).toBe("T3 Threads (Raycast)");
     expect(decodePairing(JSON.parse(JSON.stringify(pairing)))).toEqual(pairing);
     await expect(pair({ origin: server.origin, code: "CODE" })).rejects.toMatchObject({ code: "code-rejected" });
   });
@@ -95,17 +95,18 @@ describe("pairing", () => {
 });
 
 describe("pairCommand", () => {
-  const rights = '--scope orchestration:read --scope orchestration:operate --label "Raycast (unofficial)"';
-
-  it("puts a known address into the link", () => {
+  it("puts the address into the link", () => {
     expect(pairCommand("t3.example.com")).toBe(
-      `t3 auth pairing create --base-url "https://t3.example.com" --ttl 5m ${rights}`,
+      't3 auth pairing create --base-url "https://t3.example.com" --ttl 5m --scope orchestration:read --scope orchestration:operate --label "T3 Threads (Raycast)"',
     );
   });
 
-  it.each(["", "http://t3.example.com", "$(id).example.com", 'a";id;"'])("ignores %j", (address) => {
-    expect(pairCommand(address)).toBe(`t3 pair ${rights}`);
-  });
+  it.each(["", "http://t3.example.com", "$(id).example.com", 'a";id;"'])(
+    "needs a usable address, not %j",
+    (address) => {
+      expect(pairCommand(address)).toBeUndefined();
+    },
+  );
 });
 
 describe("openRpc", () => {

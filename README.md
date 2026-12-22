@@ -23,7 +23,7 @@ Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Co
 2. Press `⌘⇧C` to copy the pairing command, and run it where your server runs.
 3. Paste the link or the code it prints. A code works once, for 5 minutes.
 
-The copied command contains your address. `t3 pair` works as well, but in a container or behind a proxy it prints an internal address. Then use only the code.
+A code from `t3 pair` works as well.
 
 You can also enter the address and code in the extension settings. The next time you open **Threads**, it connects and replaces the previous server.
 

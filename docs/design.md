@@ -38,7 +38,7 @@ A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects 
 
 - An access token lasts one hour. The client renews it with its key while in use. After 30 idle days the server requires pairing again.
 - Token and private key are kept in Raycast's `LocalStorage`, because a pairing code works only once. The token is useless without the key, but whoever can read both can act as the user on that server until the pairing is revoked.
-- The pairing is listed as "Raycast (unofficial)" in T3 Code under Settings, Sharing & access, where it can be revoked. "Disconnect" in the extension deletes the local copy and says that revoking happens there.
+- The pairing is listed as "T3 Threads (Raycast)" in T3 Code under Settings, Sharing & access, where it can be revoked. "Disconnect" in the extension deletes the local copy and says that revoking happens there.
 - Every request goes only to the paired origin and refuses redirects. If the environment ID changes, the client stops.
 - HTTPS is required. Plain HTTP is accepted only for loopback, private and Tailscale addresses, and the form warns that others on that network could read the traffic.
 - Codes, tokens, keys, proofs and tickets are never logged or shown.
