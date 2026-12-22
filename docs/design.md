@@ -82,6 +82,57 @@ The extension follows T3's web and iOS apps in wording, status, order of informa
 
 T3 can add "Answer delivery not confirmed" after step 2. That is shown as a failure.
 
+## Proposal: answer questions and reply
+
+Status: waiting for approval. Checked in the source of 0.1.17, not against a running server. Nothing here is built yet.
+
+**Question form.** `↵` on a thread with "Input" opens a form, if T3 sent a question. An "Input" that has no question, such as a background task waiting for a sign-in, still opens in the browser. As with approvals, a subagent's question opens from its parent thread and names the subagent.
+
+| T3's question               | In the form                                                                        |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| Question, header            | Plain text above the field, complete. Raycast does not render links there          |
+| One choice                  | A dropdown that starts on "Choose an answer"                                       |
+| Several choices             | One checkbox per option. T3's minimum number of choices is enforced                |
+| Descriptions of options     | A text list below the question, because dropdowns cannot show them                 |
+| Previews of options         | "Show Previews" opens them as code blocks                                          |
+| Own answer, if T3 allows it | "Write my own answer" shows a text field. As in T3, it replaces the chosen options |
+| No options                  | Only the text field, filled with T3's suggested text if there is one               |
+
+- All questions of a request are in one form, as on iOS. Nothing is chosen in advance. `⌘↵` sends them together. Optional questions are marked and can be left empty.
+- T3 answers a `live` question inside the waiting turn. For a `message` question it sends the answer to the thread as a message. The form is the same, and only `message` questions get "Dismiss Without Answering", with a confirmation.
+- `not_resumable`, missing or unreadable questions cannot be answered here. The screen says why and offers T3 Code.
+- After sending, the screen shows the same steps as an approval: sending, recorded, agent continued. Failures, "already answered" and "expired" are named as they are there.
+
+**Reply.** `⌘R` on any listed thread opens a form with one text field. The message always goes to the listed thread, never to a subagent.
+
+| Thread                                        | What the reply does                                                                         |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Not running                                   | Starts a new turn                                                                           |
+| Running                                       | "Send" uses T3's `auto`: it joins the turn if the agent supports that, otherwise T3 decides |
+| Running, second action "Send After This Turn" | Waits in T3's queue                                                                         |
+| Waiting for an approval or an answer          | Always queued. The form says that the request stays open and offers to open it              |
+
+- T3's apps join the running turn by default too. In them, a message during an approval also declines that approval. This extension never does that.
+- `auto` restarts the turn only for an agent that supports neither joining nor queueing. No agent adapter found in 0.1.17 is like that.
+- After sending, the client reads the thread and looks for its own message. The confirmation then says what T3 did: "The agent is working", "Added to the running turn" or "Queued". Then the list appears again, where the thread shows "Working".
+
+**When sending fails.** The form stays open with everything typed. Text is also saved in Raycast's storage before sending and deleted once T3 confirms it, so that closing the window does not lose it. After a lost reply the client looks for the message by its ID. If it cannot be found, the user can press Send again. Unchanged text keeps its command ID, which T3 carries out only once, so it cannot arrive twice. Nothing is sent again by itself.
+
+**Open decision: who sent it.** T3 stores two fields with each message:
+
+- `createdBy` is always set to `user` by the server for this connection. That is correct.
+- `creationSource` must be `web`, `mobile`, `mcp`, `provider` or `server`. There is no value for other clients. `message.dispatch` is refused without it. Only an answer may leave it out, and the server then stores `web`.
+
+No T3 screen was found that shows this field for a user's message. It would read like any other message of the user. The field does change behaviour:
+
+| Value    | Means in T3                   | Effect here                                                                                                                                                                |
+| -------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web`    | T3's web and desktop app      | Everything works as in T3, but the message claims to come from T3's app                                                                                                    |
+| `server` | Created by the T3 Code server | T3 already stores answers to `message` questions this way, with `createdBy: user`. A queue paused by Stop stays paused, and Codex is not told that a user started the turn |
+| `mcp`    | Sent through T3's agent tools | Wrong meaning, and T3 refuses it while a question is open                                                                                                                  |
+
+Recommendation: `server` for replies and answers, stated in the README. It claims no T3 app, and T3 uses the same pair itself. It is still a stand-in. The clean fix is a value for third-party clients, which could be requested from the T3 team.
+
 ## Error states
 
 | State                                 | Shown as                                                                 |
