@@ -76,7 +76,7 @@ export async function startFakeServer() {
     const override = fake.intercept?.(path);
     if (override) return override;
     if (path === "/.well-known/t3/environment") {
-      const capabilities = { shellThreadFamilies: true, shellOlderSettled: true };
+      const capabilities = { shellThreadFamilies: true, shellOlderSettled: true, threadStop: true };
       return {
         status: 200,
         body: {

@@ -7,10 +7,12 @@ import {
   decodeBranches,
   decodeLaunchOptions,
   launchPayload,
+  settingCommands,
   type Branches,
   type Launch,
   type LaunchOptions,
   type Project,
+  type ThreadSettings,
 } from "./launch";
 import { decodeQuestionRequest, sameAnswers, type Answers, type QuestionRequest } from "./question";
 import { openRpc, type RpcConnection } from "./rpc";
@@ -142,6 +144,7 @@ export class T3Client {
   private rpc: RpcConnection | undefined;
   private renewal: Promise<void> | undefined;
   private isStopped = false;
+  private canStopThreads = false;
   private signAsHttp = false;
   private wake = () => {};
   private readonly answering = new Set<string>();
@@ -252,6 +255,7 @@ export class T3Client {
     const rpc = await this.openSocket();
     if (this.isStopped) return rpc.close();
     this.rpc = rpc;
+    this.canStopThreads = capabilities.threadStop === true;
 
     this.list = EMPTY_THREAD_LIST;
     let hasSnapshot = false;
@@ -312,6 +316,23 @@ export class T3Client {
       commandId: randomUUID(),
       threadId,
     });
+  }
+
+  /** Changes only what differs. Doing it again after an error is safe. */
+  async changeSettings(threadId: string, current: ThreadSettings, next: ThreadSettings): Promise<void> {
+    if (!this.canRespond) throw new T3Error("missing-scope", "This connection can only read threads.");
+    const rpc = this.requireLive();
+    for (const command of settingCommands(current, next)) {
+      await rpc.call("orchestration.dispatchCommand", { ...command, commandId: randomUUID(), threadId });
+    }
+  }
+
+  /** Ends the running turn and its background work. Messages in the queue wait, as in T3. */
+  async stopThread(threadId: string): Promise<void> {
+    if (!this.canRespond) throw new T3Error("missing-scope", "This connection can only read threads.");
+    const rpc = this.requireLive();
+    if (!this.canStopThreads) throw new T3Error("rejected", "Update T3 Code to stop threads from here.");
+    await rpc.call("orchestration.dispatchCommand", { type: "thread.stop", commandId: randomUUID(), threadId });
   }
 
   private async loadThread(threadId: string, part = "bounded"): Promise<unknown> {

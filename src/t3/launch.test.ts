@@ -9,9 +9,12 @@ import {
   provisionalTitle,
   reasoningOf,
   resolveLaunch,
+  decodeThreadSettings,
+  resolveSettings,
   type LaunchChoices,
   type LaunchSetup,
   type Project,
+  type ThreadSettings,
 } from "./launch";
 
 const effort = {
@@ -198,5 +201,50 @@ describe("launching", () => {
     expect(decodeModelSelection({ instanceId: "a", model: "m", options })?.options).toEqual({
       reasoningEffort: "high",
     });
+  });
+});
+
+describe("resolveSettings", () => {
+  const { models } = decodeLaunchOptions(config());
+  const current: ThreadSettings = {
+    selection: { instanceId: "a", model: "two", options: { effort: "low", other: "kept" } },
+    runtimeMode: "full-access",
+    interactionMode: "plan",
+  };
+  const keyOf = (instanceId: string, id: string) =>
+    models.find((entry) => entry.instanceId === instanceId && entry.id === id)?.key;
+
+  it("keeps what the user did not pick, also options it does not know", () => {
+    expect(resolveSettings(models, current, {})).toMatchObject(current);
+    expect(resolveSettings(models, current, { options: { effort: "medium" } })?.selection.options).toEqual({
+      effort: "medium",
+      other: "kept",
+    });
+  });
+
+  it("starts another model without the old options and never raises its access", () => {
+    const next = resolveSettings(models, current, { modelKey: keyOf("b", "two") });
+    expect(next?.selection).toEqual({ instanceId: "b", model: "two", options: {} });
+    expect(next?.runtimeMode).toBe("approval-required");
+    expect(next?.interactionMode).toBe("default");
+  });
+
+  it("shows no other model in place of one that is gone", () => {
+    const gone = { ...current, selection: { ...current.selection, model: "gone" } };
+    expect(resolveSettings(models, gone, {})).toBeUndefined();
+    expect(resolveSettings(models, gone, { modelKey: keyOf("a", "one") })?.model.id).toBe("one");
+  });
+
+  it("reads settings only when it knows all of them", () => {
+    const wire = {
+      modelSelection: { instanceId: "a", model: "two", options: [{ id: "effort", value: "low" }] },
+      runtimeMode: "auto",
+      interactionMode: "default",
+    };
+    expect(decodeThreadSettings(wire)).toMatchObject({
+      runtimeMode: "auto",
+      selection: { options: { effort: "low" } },
+    });
+    expect(decodeThreadSettings({ ...wire, runtimeMode: "something_new" })).toBeUndefined();
   });
 });

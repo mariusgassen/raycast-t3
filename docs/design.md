@@ -169,6 +169,16 @@ Status: approved and built. A command of its own, and `⌘N` in the list. Both s
 - `orchestration.launchThread` runs with fixed IDs. After a lost reply the client looks for the thread, and an unchanged form keeps its IDs, so it cannot start twice. The whole form is saved as it changes and deleted once T3 has the thread.
 - `creationSource` is `web`, for the reasons under "Who sent it".
 
+## Change and stop a thread
+
+Status: approved and built. `⌘E` and `⌘⇧.` in the list and in the conversation.
+
+- The form shares its fields with New Thread. It starts from the thread's own values and sends nothing before "Save", then only what differs: `thread.model-selection.set`, `thread.runtime-mode.set`, `thread.interaction-mode.set`.
+- These are separate commands. If T3 refuses one, those before it stay, the form shows T3's reason, and saving again sends only the rest.
+- Another provider replaces the session. While work runs or a request is open, only the same provider's models are offered.
+- A thread's model that is not on offer is shown as such, never as another one. Options the form does not know stay as they are.
+- `thread.stop` ends the turn, its background work and delegated tasks, and holds the queue. It asks first, with a choice not to ask again. It needs the server's `threadStop` capability.
+
 ## Settings
 
 Status: approved and built. The names and values are those of T3's `ClientSettingsSchema` where it has them. T3 keeps these in each client, so this extension has its own. T3's defaults are the defaults.
@@ -212,7 +222,7 @@ Vitest covers `src/t3/` against a fake server: link parsing, key proofs, pairing
 
 Over loopback and over a T3 Connect hostname: pairing with a key, renewal, refusal of a used code, refusal of the token without its key, the socket and the thread list. Live updates were seen over loopback only. With a read-only pairing over loopback: following a working thread, loading older messages and reading an answered question. Text that grows piece by piece was not seen there, only in tests.
 
-In a test project: starting threads in the checkout and in a worktree with a chosen model and reasoning, sending the same launch twice, and settling a thread and taking it back.
+In a test project: starting threads in the checkout and in a worktree with a chosen model and reasoning, sending the same launch twice, and settling a thread and taking it back. Also stopping a running thread, changing its reasoning while it runs, T3's refusal to change its access then, and changing access, mode and provider afterwards.
 
 ## Not verified yet
 

@@ -1,8 +1,9 @@
-import { Action, getPreferenceValues, Icon, Keyboard, showToast, Toast } from "@raycast/api";
+import { Action, Alert, confirmAlert, getPreferenceValues, Icon, Keyboard, showToast, Toast } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { ConversationView } from "./conversation";
 import { QuestionForm } from "./question";
 import { RequestDetail } from "./request";
+import { SettingsForm } from "./settings-form";
 import type { Pairing, T3Client, ThreadRow } from "./t3";
 import { BrowserAction, DesktopAppAction } from "./t3-app";
 
@@ -53,6 +54,50 @@ export function OpenActions(props: ThreadProps) {
   if (threadOpenTarget === "browser") return [browser, conversation, desktop];
   if (threadOpenTarget === "desktop") return [desktop, conversation, browser];
   return [conversation, browser, desktop];
+}
+
+export function SettingsAction({ client, row }: ThreadProps) {
+  if (!row.settings) return null;
+  return (
+    <Action.Push
+      title="Change Model or Access"
+      icon={Icon.ComputerChip}
+      shortcut={Keyboard.Shortcut.Common.Edit}
+      target={<SettingsForm client={client} row={row} />}
+    />
+  );
+}
+
+/** Asks first, because a stopped turn cannot go on where it was. */
+export function StopAction({ client, row }: ThreadProps) {
+  if (!row.canStop) return null;
+
+  async function stop() {
+    const isConfirmed = await confirmAlert({
+      title: "Stop the agent?",
+      message: `This ends the running work in “${row.title}”. Queued messages wait.`,
+      icon: Icon.Stop,
+      primaryAction: { title: "Stop", style: Alert.ActionStyle.Destructive },
+      rememberUserChoice: true,
+    });
+    if (!isConfirmed) return;
+    try {
+      await client.stopThread(row.id);
+      await showToast({ style: Toast.Style.Success, title: "Stopping the agent" });
+    } catch (cause) {
+      await showFailureToast(cause, { title: "Could not stop" });
+    }
+  }
+
+  return (
+    <Action
+      title="Stop Agent"
+      icon={Icon.Stop}
+      style={Action.Style.Destructive}
+      shortcut={{ modifiers: ["cmd", "shift"], key: "." }}
+      onAction={stop}
+    />
+  );
 }
 
 /** Settling can be undone, so it asks nothing. */

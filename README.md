@@ -53,6 +53,11 @@ Each row shows the project, the server, linked pull requests, the model, the sta
 - Links are shown with their address but cannot be clicked, and images are not loaded.
 - If sending fails, your text is kept.
 
+## Change or stop a thread
+
+- `⌘E` changes the model, its reasoning, the mode and the access of a thread. While the agent works, some changes only count from the next turn. T3 Code may refuse new access until then, and another provider can be chosen once the agent is done.
+- `⌘⇧.` stops the agent. Queued messages wait.
+
 ## Settings
 
 "Open Settings" in the thread list leads here. The first choice is the default.
@@ -70,7 +75,7 @@ The settings apply to this extension only. T3 Code keeps its own.
 
 T3 Code requires each message to name one of its own sources and has none for other clients. Messages from this extension are stored as `web`.
 
-Not possible yet: changing the model or access of a running thread, attachments, and using several servers at once.
+Not possible yet: attachments, and using several servers at once.
 
 ## Development
 
