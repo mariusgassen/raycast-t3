@@ -1,12 +1,15 @@
-import { Action, ActionPanel, Form, Icon, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Form, getPreferenceValues, Icon, Keyboard, showToast, Toast } from "@raycast/api";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadDraft, removeDraft, replyDraftKey, saveDraft, type ReplyDraft } from "./drafts";
-import { prepareReply, toT3Error, type ReplyMode, type ThreadRow } from "./t3";
+import { mustWait, prepareReply, replyModes, toT3Error, type ReplyMode } from "./t3";
 import { OpenThreadActions } from "./t3-app";
 import { RequestActions, type ThreadProps } from "./thread-actions";
 
-/** A message cannot answer a request, so it waits for the turn to end instead of joining it. */
-export const isWaiting = (row: ThreadRow) => row.approval !== undefined || row.question !== undefined;
+export const SEND: Record<ReplyMode, { readonly title: string; readonly icon: Icon }> = {
+  auto: { title: "Send", icon: Icon.Airplane },
+  queue: { title: "Send After This Turn", icon: Icon.Clock },
+};
+export const SECOND_SEND_SHORTCUT: Keyboard.Shortcut = { modifiers: ["cmd", "shift"], key: "return" };
 
 /** What a view starts with when it takes over from another one. */
 export interface ReplyStart {
@@ -115,14 +118,16 @@ export function ReplyForm({ start, onSent, ...props }: ReplyFormProps) {
     if (await send(mode)) onSent();
   }
 
-  const mustWait = isWaiting(row);
-  const isRunning = row.isRunning;
+  const isWaiting = mustWait(row);
+  const modes = replyModes(row, getPreferenceValues<Preferences>().followUpBehavior);
   const notes = [
     phase !== "live" && "Not connected to T3 Code. You can send once the connection is back.",
     !client.canRespond && "This connection cannot send messages. Pair again with the command shown there.",
-    mustWait &&
+    isWaiting &&
       "This thread waits for your answer. A message does not answer it: the request stays open and the message waits for the turn to end.",
-    !mustWait && isRunning && "The agent is working. Your message joins the running turn.",
+    !isWaiting &&
+      row.isRunning &&
+      `The agent is working. Your message ${modes[0] === "queue" ? "waits for the turn to end" : "joins the running turn"}.`,
   ].filter(Boolean);
 
   return (
@@ -131,14 +136,16 @@ export function ReplyForm({ start, onSent, ...props }: ReplyFormProps) {
       isLoading={isSending || phase !== "live"}
       actions={
         <ActionPanel>
-          {!mustWait && <Action.SubmitForm title="Send" icon={Icon.Airplane} onSubmit={() => submit("auto")} />}
-          {(mustWait || isRunning) && (
-            <Action.SubmitForm
-              title="Send After This Turn"
-              icon={Icon.Clock}
-              shortcut={mustWait ? undefined : { modifiers: ["cmd", "shift"], key: "return" }}
-              onSubmit={() => submit("queue")}
-            />
+          {modes.map(
+            (mode, index) =>
+              mode && (
+                <Action.SubmitForm
+                  key={mode}
+                  {...SEND[mode]}
+                  shortcut={index > 0 ? SECOND_SEND_SHORTCUT : undefined}
+                  onSubmit={() => submit(mode)}
+                />
+              ),
           )}
           <RequestActions {...props} row={row} />
           <OpenThreadActions pairing={pairing} threadId={row.id} />

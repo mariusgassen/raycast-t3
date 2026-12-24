@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyShellItem, EMPTY_THREAD_LIST, threadRows, withOlderSettled, type ThreadList } from "./threads";
+import {
+  applyShellItem,
+  EMPTY_THREAD_LIST,
+  rowsInSections,
+  threadRows,
+  withOlderSettled,
+  type ThreadList,
+} from "./threads";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString();
 const NOW = Date.parse(at(59));
@@ -125,6 +132,31 @@ describe("threadRows", () => {
       ["active", "active"],
       ["sooner", "snoozed"],
       ["later", "snoozed"],
+    ]);
+  });
+
+  it("shows the sections the user wants, and always what needs the user", () => {
+    const running = { status: "running", activityRunStatus: "running" };
+    const rows = threadRows(
+      listOf(
+        thread("old", { latestRunRequestedAt: at(2) }),
+        thread("new", { latestRunRequestedAt: at(9) }),
+        thread("run", { ...running, latestRunRequestedAt: at(5) }),
+        thread("pin", { ...running, pinnedAt: at(1) }),
+        thread("snoozed", { snoozedAt: at(5), snoozedUntil: at(100) }),
+        thread("settled", { settledOverride: "settled" }),
+        thread("asks", { settledOverride: "settled", ...asking("command") }),
+      ),
+      NOW,
+    );
+    expect(rowsInSections(rows, { working: true, snoozed: true, settled: true })).toEqual(rows);
+    const few = rowsInSections(rows, { working: false, snoozed: false, settled: false });
+    expect(few.map(({ id, section, status }) => [id, section, status])).toEqual([
+      ["asks", "needs-you", "approval"],
+      ["pin", "pinned", "working"],
+      ["new", "active", "ready"],
+      ["run", "active", "working"],
+      ["old", "active", "ready"],
     ]);
   });
 

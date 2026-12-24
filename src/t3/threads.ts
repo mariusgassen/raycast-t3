@@ -264,6 +264,28 @@ function isSnoozed(thread: ThreadShell, status: ThreadStatus, now: number): bool
   return !(thread.status === "failed" && (thread.completedAt ?? 0) > (thread.snoozedAt ?? 0));
 }
 
+/** Which of T3's sections the list shows. */
+export interface ShownSections {
+  /** Without it, working threads stand among the active ones, as in T3. */
+  readonly working: boolean;
+  readonly snoozed: boolean;
+  readonly settled: boolean;
+}
+
+/** The rows for the sections the user wants to see. Threads that need the user always stay. */
+export function rowsInSections(rows: readonly ThreadRow[], shown: ShownSections): ThreadRow[] {
+  const visible = rows.filter(
+    ({ section }) => (section !== "snoozed" || shown.snoozed) && (section !== "settled" || shown.settled),
+  );
+  if (shown.working) return visible;
+  const isActive = ({ section }: ThreadRow) => section === "active" || section === "working";
+  const active = visible
+    .filter(isActive)
+    .map((row): ThreadRow => ({ ...row, section: "active" }))
+    .sort((a, b) => b.activeAt - a.activeAt || a.id.localeCompare(b.id));
+  return [...visible.filter((row) => !isActive(row)), ...active];
+}
+
 /** Loaded threads count as older than what the stream says about them. */
 export function withOlderSettled(list: ThreadList, page: unknown, limit: number): ThreadList {
   const values = asArray(asRecord(page)?.threads);

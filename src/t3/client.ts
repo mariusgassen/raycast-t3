@@ -63,6 +63,23 @@ export interface Reply {
 /** `auto` joins a running turn where the agent supports it. `queue` waits for the turn to end. */
 export type ReplyMode = "auto" | "queue";
 
+/** T3's `followUpBehavior`: whether a message joins the running turn or waits. */
+export type FollowUpBehavior = "steer" | "queue";
+
+/** A message cannot answer a request, so it waits for the turn to end instead of joining it. */
+export const mustWait = ({ approval, question }: Pick<ThreadRow, "approval" | "question">) =>
+  approval !== undefined || question !== undefined;
+
+/** The ways to send a message to this thread. The first one is the main action. */
+export function replyModes(
+  row: Pick<ThreadRow, "approval" | "question" | "isRunning">,
+  behavior: FollowUpBehavior,
+): readonly [ReplyMode, ReplyMode?] {
+  if (mustWait(row)) return ["queue"];
+  if (!row.isRunning) return ["auto"];
+  return behavior === "queue" ? ["queue", "auto"] : ["auto", "queue"];
+}
+
 export interface ClientOptions {
   readonly pairing: Pairing;
   /** Called with a renewed pairing, which replaces the stored one. */
