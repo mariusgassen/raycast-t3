@@ -1,5 +1,5 @@
 import { T3Error } from "./errors";
-import { asArray, asRecord, asString } from "./json";
+import { asArray, asRecord, asString, type JsonRecord } from "./json";
 
 const OPEN_TIMEOUT_MS = 10_000;
 const CALL_TIMEOUT_MS = 20_000;
@@ -31,7 +31,9 @@ function rejection(cause: unknown): T3Error {
   if (errors.some((error) => error?._tag === "EnvironmentAuthorizationError")) {
     return new T3Error("missing-scope", "This connection is not allowed to do that.");
   }
-  const message = errors.map((error) => asString(error?.message)).find(Boolean);
+  // Errors about pull requests carry their reason in these fields instead.
+  const reason = (error: JsonRecord | undefined) => error?.message ?? error?.detail ?? error?.requirement;
+  const message = errors.map((error) => asString(reason(error))).find(Boolean);
   return new T3Error("rejected", message ?? "T3 Code rejected the request.");
 }
 

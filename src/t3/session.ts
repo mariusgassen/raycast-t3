@@ -6,6 +6,9 @@ import { createProof, createProofKey, type ProofKey } from "./proof";
 const PROTOCOL_VERSION = 2;
 const READ_SCOPE = "orchestration:read";
 const OPERATE_SCOPE = "orchestration:operate";
+/** Covers everything T3 may change in repositories. T3 has no smaller scope for pull requests. */
+const SOURCE_CONTROL_SCOPE = "source-control:write";
+const SCOPES = [READ_SCOPE, OPERATE_SCOPE, SOURCE_CONTROL_SCOPE];
 const REQUEST_TIMEOUT_MS = 15_000;
 const RENEW_BEFORE_MS = 10 * 60_000;
 
@@ -23,7 +26,7 @@ export function pairCommand(address: string): string | undefined {
     const origin = normalizeOrigin(address);
     // Whatever a shell could interpret stays out.
     if (!/^[\w.:/[\]-]+$/.test(origin)) return undefined;
-    return `t3 auth pairing create --base-url "${origin}" --ttl 5m --scope ${READ_SCOPE} --scope ${OPERATE_SCOPE} --label "${CLIENT_LABEL}"`;
+    return `t3 auth pairing create --base-url "${origin}" --ttl 5m ${SCOPES.map((scope) => `--scope ${scope}`).join(" ")} --label "${CLIENT_LABEL}"`;
   } catch {
     return undefined;
   }
@@ -48,6 +51,7 @@ export interface ServerInfo {
 }
 
 export const canOperate = (pairing: Pairing) => pairing.scopes.includes(OPERATE_SCOPE);
+export const canChangeRepositories = (pairing: Pairing) => pairing.scopes.includes(SOURCE_CONTROL_SCOPE);
 
 export function decodePairing(value: unknown): Pairing | undefined {
   const record = asRecord(value);
@@ -170,7 +174,7 @@ export async function pair({ origin, code }: PairingTarget): Promise<Pairing> {
     {
       subject_token: code,
       subject_token_type: BOOTSTRAP_TOKEN,
-      scope: `${READ_SCOPE} ${OPERATE_SCOPE}`,
+      scope: SCOPES.join(" "),
       client_label: CLIENT_LABEL,
       client_device_type: "desktop",
       client_os: "macOS",

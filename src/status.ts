@@ -15,7 +15,10 @@ export const STATUS_TAGS: Partial<Record<ThreadStatus, { value: string; color: C
 };
 
 /** The colors of T3's web app. The icons are drawn for this extension. */
-const PULL_REQUESTS: Record<PullRequestState, { readonly title: string; readonly icon: string; color: Color }> = {
+export const PULL_REQUEST_STATES: Record<
+  PullRequestState,
+  { readonly title: string; readonly icon: string; color: Color }
+> = {
   open: { title: "Open", icon: "pr-open.svg", color: Color.Green },
   draft: { title: "Draft", icon: "pr-draft.svg", color: Color.SecondaryText },
   closed: { title: "Closed", icon: "pr-closed.svg", color: Color.Red },
@@ -27,10 +30,10 @@ export function pullRequestBadge(pullRequests: readonly PullRequest[]): List.Ite
   const [first] = pullRequests;
   if (!first) return [];
   const state = combinedState(pullRequests);
-  const { icon, color } = state ? PULL_REQUESTS[state] : { icon: "pr-open.svg", color: Color.SecondaryText };
+  const { icon, color } = state ? PULL_REQUEST_STATES[state] : { icon: "pr-open.svg", color: Color.SecondaryText };
   const lines = pullRequests.map(({ number, state, title, checks }) =>
     [
-      `#${number} ${state ? PULL_REQUESTS[state].title : "Status unknown"}`,
+      `#${number} ${state ? PULL_REQUEST_STATES[state].title : "Status unknown"}`,
       (state === "open" || state === "draft") && checks && `Checks ${checks}`,
       title,
     ]

@@ -63,7 +63,7 @@ describe("pairing", () => {
   it("spends the code on a key-bound session and asks only for what it needs", async () => {
     const pairing = await pair({ origin: server.origin, code: "CODE" });
     const form = server.httpRequests.at(-1)?.form;
-    expect(form?.get("scope")).toBe("orchestration:read orchestration:operate");
+    expect(form?.get("scope")).toBe("orchestration:read orchestration:operate source-control:write");
     expect(form?.get("client_label")).toBe("T3 Threads (Raycast)");
     expect(decodePairing(JSON.parse(JSON.stringify(pairing)))).toEqual(pairing);
     await expect(pair({ origin: server.origin, code: "CODE" })).rejects.toMatchObject({ code: "code-rejected" });
@@ -98,7 +98,7 @@ describe("pairing", () => {
 describe("pairCommand", () => {
   it("puts the address into the link", () => {
     expect(pairCommand("t3.example.com")).toBe(
-      't3 auth pairing create --base-url "https://t3.example.com" --ttl 5m --scope orchestration:read --scope orchestration:operate --label "T3 Threads (Raycast)"',
+      't3 auth pairing create --base-url "https://t3.example.com" --ttl 5m --scope orchestration:read --scope orchestration:operate --scope source-control:write --label "T3 Threads (Raycast)"',
     );
   });
 
@@ -603,6 +603,105 @@ describe("running threads", () => {
     const target = await start();
     await target.stopThread("t");
     expect(answered().map(({ payload }) => payload)).toMatchObject([{ type: "thread.stop", threadId: "t" }]);
+  });
+});
+
+describe("pull requests", () => {
+  const ref = { projectId: "p", repository: "o/r", number: 7 };
+  const actions = ["merge", "close"];
+  const value = {
+    number: 7,
+    title: "Title",
+    state: "open",
+    mergeability: "mergeable",
+    headSha: "abc",
+    capabilities: { actions, mergeMethods: ["squash"], comment: true, stacks: true, stackActions: true },
+    viewerPermissions: { actions, comment: true },
+    mergeCapabilities: { squash: true },
+  };
+  const start = async (answers: Record<string, (request: Parameters<FakeServer["onRequest"]>[0]) => void> = {}) => {
+    server.onRequest = (request) => {
+      const answer = answers[request.tag];
+      if (request.tag === "orchestration.subscribeShell") request.chunk(snapshotOf(thread()));
+      else if (answer) answer(request);
+      else request.succeed(request.tag === "pullRequests.detail" ? value : null);
+    };
+    return live();
+  };
+  const sent = () => server.rpcRequests.filter(({ tag }) => tag !== "orchestration.subscribeShell");
+
+  it("asks the host again only when told to", async () => {
+    const target = await start();
+    expect(await target.loadPullRequest(ref)).toMatchObject({ stack: "none", offers: { merge: ["squash"] } });
+    expect(sent().map(({ tag }) => tag)).toEqual(["pullRequests.detail", "pullRequests.stack"]);
+    await target.loadPullRequest(ref, true);
+    expect(sent()[2]).toEqual({ tag: "pullRequests.invalidate", payload: { reference: ref } });
+  });
+
+  it("offers no merge in a stack, or if T3 cannot tell", async () => {
+    const answers = [{ id: "s" }, undefined];
+    const target = await start({
+      "pullRequests.stack": ({ succeed, fail }) => {
+        const stack = answers.shift();
+        return stack ? succeed(stack) : fail({ detail: "No." });
+      },
+    });
+    expect(await target.loadPullRequest(ref)).toMatchObject({ stack: "member", offers: { merge: [] } });
+    expect(await target.loadPullRequest(ref)).toMatchObject({ stack: "unknown", offers: { merge: [] } });
+  });
+
+  it("merges only the commit that was shown, and passes on the reason of a refusal", async () => {
+    const target = await start({
+      "pullRequests.runAction": ({ fail }) =>
+        fail({ _tag: "PullRequestOperationError", operation: "runAction", detail: "The head is now def." }),
+    });
+    const shown = await target.loadPullRequest(ref);
+    await expect(target.changePullRequest(shown, { action: "merge", mergeMethod: "squash" })).rejects.toMatchObject({
+      code: "rejected",
+      message: "The head is now def.",
+    });
+    expect(sent().at(-1)?.payload).toEqual({ ...ref, action: "merge", mergeMethod: "squash", expectedHeadSha: "abc" });
+    const unknownHead = { ...shown, headSha: undefined } as unknown as typeof shown;
+    await expect(
+      target.changePullRequest(unknownHead, { action: "merge", mergeMethod: "squash" }),
+    ).rejects.toMatchObject({ code: "invalid-input" });
+  });
+
+  it("comments, reviews and closes", async () => {
+    const target = await start();
+    const shown = await target.loadPullRequest(ref);
+    await target.commentOnPullRequest(shown, "Hello");
+    expect(sent().at(-1)).toEqual({ tag: "pullRequests.comment", payload: { ...ref, body: "Hello" } });
+    await target.reviewPullRequest(shown, "approve", "");
+    expect(sent().at(-1)).toEqual({
+      tag: "pullRequests.submitReview",
+      payload: { ...ref, verdict: "approve", body: "", comments: [], expectedHeadSha: "abc" },
+    });
+    await target.changePullRequest(shown, { action: "close" });
+    expect(sent().at(-1)?.payload).toEqual({ ...ref, action: "close" });
+    const count = sent().length;
+    await expect(target.commentOnPullRequest(shown, " ")).rejects.toMatchObject({ code: "invalid-input" });
+    await expect(target.reviewPullRequest(shown, "request-changes", "")).rejects.toMatchObject({
+      code: "invalid-input",
+    });
+    expect(sent()).toHaveLength(count);
+  });
+
+  it("does not repeat a change whose reply was lost", async () => {
+    const target = await start({ "pullRequests.comment": () => server.dropSockets() });
+    const shown = await target.loadPullRequest(ref);
+    expect(await target.commentOnPullRequest(shown, "Hello")).toBe("unknown");
+    await until(target, ({ phase }) => phase === "live");
+    expect(sent().filter(({ tag }) => tag === "pullRequests.comment")).toHaveLength(1);
+  });
+
+  it("only reads with a pairing from before", async () => {
+    server.scope = "orchestration:read orchestration:operate";
+    const target = await start();
+    expect(target.canChangePullRequests).toBe(false);
+    const shown = await target.loadPullRequest(ref);
+    await expect(target.changePullRequest(shown, { action: "close" })).rejects.toMatchObject({ code: "missing-scope" });
+    expect(sent().some(({ tag }) => tag === "pullRequests.runAction")).toBe(false);
   });
 });
 

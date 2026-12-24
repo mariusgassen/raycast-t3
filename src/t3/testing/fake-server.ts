@@ -48,7 +48,7 @@ export async function startFakeServer() {
     environmentId: "env-1",
     protocol: 2 as unknown,
     lifetime: 3600,
-    scope: "orchestration:read orchestration:operate",
+    scope: "orchestration:read orchestration:operate source-control:write",
     /** Overrides an HTTP answer. */
     intercept: undefined as
       undefined | ((path: string) => { status: number; body?: unknown; location?: string } | undefined),

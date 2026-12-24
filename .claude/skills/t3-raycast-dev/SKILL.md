@@ -22,7 +22,7 @@ Read `README.md` and `docs/design.md` first. The design wins where this file is 
 - Never write to `~/.t3/userdata` or start a server against it.
 - Never approve, answer or send automatically or in the background. Show the full request first.
 - Show agent text only through `plain`, `codeBlock` or `formatted` in `src/markdown.ts`.
-- Test approvals, answers and messages only in a throwaway project the user named.
+- Test approvals, answers and messages only in a throwaway project the user named, and changes to pull requests only on ones the user agreed to.
 - A thread needs the user when `pendingRuntimeRequest` is set. There is no `needsInput` field.
 - Use no T3 logos and keep the extension clearly unofficial.
 - Run `npm run check` after every change.
@@ -37,8 +37,7 @@ Read `README.md` and `docs/design.md` first. The design wins where this file is 
 
 Build these only when asked, each with its own design:
 
-1. Pull request actions.
-2. `menubar-status`: a count of waiting threads. Raycast runs it at intervals, so it is not live.
-3. AI tools with `@thread` mentions.
-4. Several servers at once.
-5. T3 Connect account sign-in. Blocked until the T3 team provides a client ID. A pairing code already works over a T3 Connect hostname.
+1. `menubar-status`: a count of waiting threads. Raycast runs it at intervals, so it is not live.
+2. AI tools with `@thread` mentions.
+3. Several servers at once.
+4. T3 Connect account sign-in. Blocked until the T3 team provides a client ID. A pairing code already works over a T3 Connect hostname.

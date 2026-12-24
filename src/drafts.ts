@@ -1,5 +1,5 @@
 import { LocalStorage } from "@raycast/api";
-import type { AnswerDraft, Launch, LaunchChoices, ModelSelection, Reply } from "./t3";
+import type { AnswerDraft, Launch, LaunchChoices, ModelSelection, PullRequestRef, Reply } from "./t3";
 
 /** Text that was not confirmed as sent. `reply` is set once it may have left this Mac. */
 export interface ReplyDraft {
@@ -15,13 +15,18 @@ export interface LaunchDraft {
   readonly launch?: Launch | undefined;
 }
 
+/** A comment or review that was not sent. */
+export interface PullRequestDraft {
+  readonly text: string;
+}
+
 /** What the last new thread used. */
 export interface LastLaunch {
   readonly projectId: string;
   readonly selection: ModelSelection;
 }
 
-type Stored = ReplyDraft | QuestionDraft | LaunchDraft | LastLaunch;
+type Stored = ReplyDraft | QuestionDraft | LaunchDraft | LastLaunch | PullRequestDraft;
 
 export type QuestionDraft = readonly (readonly [questionId: string, draft: AnswerDraft])[];
 
@@ -30,6 +35,8 @@ export const replyDraftKey = (environmentId: string, threadId: string) => `${pre
 export const questionDraftKey = (environmentId: string, requestId: string) =>
   `${prefix(environmentId)}question:${requestId}`;
 
+export const pullRequestDraftKey = (environmentId: string, { host, repository, number }: PullRequestRef) =>
+  `${prefix(environmentId)}pull-request:${host ?? ""}/${repository}#${number}`;
 export const launchDraftKey = (environmentId: string) => `${prefix(environmentId)}new-thread`;
 /** Kept with the drafts, so that it goes when the server is disconnected. */
 export const lastLaunchKey = (environmentId: string) => `${prefix(environmentId)}last-launch`;

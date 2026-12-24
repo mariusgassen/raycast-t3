@@ -28,9 +28,24 @@ describe("decodePullRequests", () => {
     ]);
   });
 
+  it("says how T3 finds each one", () => {
+    const pullRequests = [
+      link(1, null, { host: "github.com", repository: "o/r", url: "https://github.com/o/r/pull/1" }),
+      link(2, null, { repository: "o/r", url: "file:///etc/passwd" }),
+    ];
+    expect(decodePullRequests({ projectId: "p", pullRequests })).toEqual([
+      { number: 2, ref: { projectId: "p", repository: "o/r", number: 2 } },
+      {
+        number: 1,
+        ref: { projectId: "p", host: "github.com", repository: "o/r", number: 1 },
+        url: "https://github.com/o/r/pull/1",
+      },
+    ]);
+  });
+
   it("reads the single link of older servers, and nothing from damaged data", () => {
     const linkedPullRequest = { number: 7, url: "https://example.com/7" };
-    expect(decodePullRequests({ linkedPullRequest })).toEqual([{ number: 7 }]);
+    expect(decodePullRequests({ linkedPullRequest })).toEqual([{ number: 7, url: "https://example.com/7" }]);
     expect(decodePullRequests({ linkedPullRequest, pullRequests: [] })).toEqual([]);
     expect(decodePullRequests({ pullRequests: [null, 1, { number: "x" }] })).toEqual([]);
     expect(decodePullRequests({ pullRequests: "x" })).toEqual([]);

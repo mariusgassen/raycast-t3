@@ -106,7 +106,7 @@ export function PairForm({ address: initialAddress, onPaired }: Props) {
         id="code"
         title="Pairing Code"
         placeholder="Paste the link or code"
-        info="Lets Raycast read your threads, answer requests and send messages as you. You can revoke it in T3 Code under Settings, Sharing & access."
+        info="Lets Raycast read your threads, answer requests, send messages and change pull requests as you. You can revoke it in T3 Code under Settings, Sharing & access."
         value={code}
         onChange={(next) => change(code, next, setCode)}
       />

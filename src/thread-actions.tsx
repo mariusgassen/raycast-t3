@@ -1,6 +1,17 @@
-import { Action, Alert, confirmAlert, getPreferenceValues, Icon, Keyboard, showToast, Toast } from "@raycast/api";
+import {
+  Action,
+  Alert,
+  Color,
+  confirmAlert,
+  getPreferenceValues,
+  Icon,
+  Keyboard,
+  showToast,
+  Toast,
+} from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { ConversationView } from "./conversation";
+import { PullRequestList, PullRequestView } from "./pull-request";
 import { QuestionForm } from "./question";
 import { RequestDetail } from "./request";
 import { SettingsForm } from "./settings-form";
@@ -64,6 +75,24 @@ export function SettingsAction({ client, row }: ThreadProps) {
       icon={Icon.ComputerChip}
       shortcut={Keyboard.Shortcut.Common.Edit}
       target={<SettingsForm client={client} row={row} />}
+    />
+  );
+}
+
+/** Goes straight to a single pull request. Several have a list first. */
+export function PullRequestAction(props: ThreadProps) {
+  const { pullRequests } = props.row;
+  const [first] = pullRequests;
+  const isSingle = pullRequests.length === 1;
+  if (!first || (isSingle && !first.ref)) return null;
+  return (
+    <Action.Push
+      title={isSingle ? `Show Pull Request #${first.number}` : "Show Pull Requests"}
+      icon={{ source: "pr-open.svg", tintColor: Color.PrimaryText }}
+      shortcut={{ modifiers: ["cmd", "shift"], key: "p" }}
+      target={
+        isSingle && first.ref ? <PullRequestView {...props} reference={first.ref} /> : <PullRequestList {...props} />
+      }
     />
   );
 }
