@@ -15,6 +15,21 @@ export {
 } from "./client";
 export { turnsOf, withOlder, type Conversation, type StepVisibility, type Turn, type TurnStatus } from "./conversation";
 export { T3Error, toT3Error } from "./errors";
+export {
+  prepareLaunch,
+  provisionalTitle,
+  resolveLaunch,
+  type Branches,
+  type InteractionMode,
+  type Launch,
+  type LaunchChoices,
+  type LaunchOptions,
+  type ModelOption,
+  type ModelSelection,
+  type Project,
+  type RuntimeMode,
+  type Workspace,
+} from "./launch";
 export { combinedState, type PullRequest, type PullRequestState } from "./pull-request";
 export {
   buildAnswers,

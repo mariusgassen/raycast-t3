@@ -3,6 +3,15 @@ import { decodeApproval, type Approval, type Decision, type RequestStatus } from
 import { applyThreadItem, hasMessage, readConversation, readHistoryPage, type Conversation } from "./conversation";
 import { T3Error, toT3Error } from "./errors";
 import { asArray, asNumber, asRecord, asString } from "./json";
+import {
+  decodeBranches,
+  decodeLaunchOptions,
+  launchPayload,
+  type Branches,
+  type Launch,
+  type LaunchOptions,
+  type Project,
+} from "./launch";
 import { decodeQuestionRequest, sameAnswers, type Answers, type QuestionRequest } from "./question";
 import { openRpc, type RpcConnection } from "./rpc";
 import {
@@ -18,16 +27,24 @@ import {
 import {
   applyShellItem,
   EMPTY_THREAD_LIST,
+  projectList,
   threadRows,
   withOlderSettled,
   type RequestRef,
   type ThreadRow,
 } from "./threads";
 
+/** The most T3 returns at once. */
+const MAX_BRANCHES = 200;
+/** T3 can fetch from the remote before it answers. */
+const LAUNCH_MS = 90_000;
+
 export interface ClientState {
   /** `stopped` needs the user. `reconnecting` retries by itself. */
   readonly phase: "connecting" | "live" | "reconnecting" | "stopped";
   readonly rows: readonly ThreadRow[];
+  /** Those with the newest activity first. */
+  readonly projects: readonly Project[];
   readonly hasLoaded: boolean;
   /** Whether the server has settled threads that `loadOlderSettled` would add. */
   readonly hasOlderSettled: boolean;
@@ -113,7 +130,13 @@ export const prepareReply = (threadId: string, text: string, previous?: Reply): 
     : { threadId, text, messageId: randomUUID(), commandId: randomUUID() };
 
 export class T3Client {
-  private state: ClientState = { phase: "connecting", rows: [], hasLoaded: false, hasOlderSettled: false };
+  private state: ClientState = {
+    phase: "connecting",
+    rows: [],
+    projects: [],
+    hasLoaded: false,
+    hasOlderSettled: false,
+  };
   private list = EMPTY_THREAD_LIST;
   private pairing: Pairing;
   private rpc: RpcConnection | undefined;
@@ -260,7 +283,13 @@ export class T3Client {
 
   private showList() {
     const hasOlderSettled = this.list.olderSettled !== undefined;
-    this.update({ phase: "live", rows: threadRows(this.list), hasLoaded: true, hasOlderSettled });
+    this.update({
+      phase: "live",
+      rows: threadRows(this.list),
+      projects: projectList(this.list),
+      hasLoaded: true,
+      hasOlderSettled,
+    });
   }
 
   /** Adds the next settled threads that the server left out of the list. */
@@ -347,9 +376,9 @@ export class T3Client {
   async send(reply: Reply, mode: ReplyMode): Promise<"accepted" | "unknown"> {
     if (!this.canRespond) throw new T3Error("missing-scope", "This connection cannot send messages.");
     if (!reply.text.trim()) throw new T3Error("invalid-input", "Write a message first.");
-    const rpc = this.requireLive();
-    try {
-      await rpc.call("orchestration.dispatchCommand", {
+    return this.deliver(
+      reply,
+      this.requireLive().call("orchestration.dispatchCommand", {
         type: "message.dispatch",
         ...reply,
         attachments: [],
@@ -359,16 +388,46 @@ export class T3Client {
         ...(mode === "auto"
           ? { deliveryIntent: "auto", dispatchMode: { type: "start_immediately" } }
           : { dispatchMode: { type: "queue_after_active" } }),
-      });
+      }),
+    );
+  }
+
+  /** What this server offers for new threads: models, their options, and the user's defaults. */
+  async loadLaunchOptions(): Promise<LaunchOptions> {
+    return decodeLaunchOptions(await this.requireLive().call("server.getConfig", {}));
+  }
+
+  async loadBranches(folder: string): Promise<Branches> {
+    const payload = { cwd: folder, refKind: "local", limit: MAX_BRANCHES };
+    return decodeBranches(await this.requireLive().call("vcs.listRefs", payload));
+  }
+
+  /** Starts a thread as the user. `unknown` and trying again work as with `send`. */
+  async launch(launch: Launch): Promise<"accepted" | "unknown"> {
+    if (!this.canRespond) throw new T3Error("missing-scope", "This connection cannot start threads.");
+    if (!launch.text.trim()) throw new T3Error("invalid-input", "Write a message first.");
+    return this.deliver(
+      launch,
+      this.requireLive().call("orchestration.launchThread", launchPayload(launch), LAUNCH_MS),
+    );
+  }
+
+  /** Waits for a message to be accepted. If the reply is lost, looks whether the message is there. */
+  private async deliver(
+    sent: Pick<Reply, "threadId" | "messageId">,
+    call: Promise<unknown>,
+  ): Promise<"accepted" | "unknown"> {
+    try {
+      await call;
       return "accepted";
     } catch (cause) {
       const error = toT3Error(cause);
       if (error.code !== "disconnected" && error.code !== "timeout") throw error;
-      return (await this.hasArrived(reply).catch(() => false)) ? "accepted" : "unknown";
+      return (await this.hasArrived(sent).catch(() => false)) ? "accepted" : "unknown";
     }
   }
 
-  async hasArrived({ threadId, messageId }: Reply): Promise<boolean> {
+  async hasArrived({ threadId, messageId }: Pick<Reply, "threadId" | "messageId">): Promise<boolean> {
     return hasMessage(await this.loadConversation(threadId), messageId);
   }
 

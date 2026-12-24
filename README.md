@@ -9,6 +9,7 @@ Unofficial [Raycast](https://www.raycast.com) extension for reaching your [T3 Co
 | Command      | What it does                                                                                                                        |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Threads      | Lists your threads live, those that need you first. Approve or decline requests, answer questions, read the conversation and reply. |
+| New Thread   | Starts a thread with the project, model and reasoning you choose.                                                                   |
 | Open T3 Code | Opens the T3 Code desktop app or brings it to the front.                                                                            |
 
 ## Requirements
@@ -34,6 +35,14 @@ The pairing lets the extension read your threads, answer requests and send messa
 The list has T3 Code's sections: pinned, active, working, snoozed and settled. Threads that need you stand on top. `⌘S` settles a thread or takes it back, and "Load Older Threads" at the end shows more settled ones.
 
 Each row shows the project, the server, linked pull requests, the model, the status and the time. The pull request's icon and color show whether it is open, a draft, closed or merged. Point at it for titles and checks. With several, it shows how many there are. The search also finds servers, models and pull request numbers.
+
+## Start a thread
+
+**New Thread** is a command of its own, and `⌘N` opens it from the thread list. Write your message and press `⌘↵`.
+
+- You choose the project, model, mode (build or plan), access, and whether the agent works in the current checkout or a new worktree. Each model brings its own options, such as reasoning.
+- The defaults are those of T3 Code. If it has no default model, the last one you used is filled in.
+- What you typed is kept when you close the window or starting fails.
 
 ## Answer and reply
 
@@ -61,7 +70,7 @@ The settings apply to this extension only. T3 Code keeps its own.
 
 T3 Code requires each message to name one of its own sources and has none for other clients. Messages from this extension are stored as `web`.
 
-Not possible yet: starting threads, attachments, and using several servers at once.
+Not possible yet: changing the model or access of a running thread, attachments, and using several servers at once.
 
 ## Development
 

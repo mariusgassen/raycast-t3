@@ -1,4 +1,5 @@
 import { asArray, asNumber, asRecord, asString, asTime, type JsonRecord } from "./json";
+import { decodeModelSelection, decodeProject, reasoningOf, type Project } from "./launch";
 import { decodePullRequests, modelName, type PullRequest } from "./pull-request";
 
 interface ThreadShell {
@@ -30,12 +31,13 @@ interface ThreadShell {
   readonly snoozedAt: number | undefined;
   readonly snoozedUntil: number | undefined;
   readonly model: string | undefined;
+  readonly reasoning: string | undefined;
   readonly pullRequests: readonly PullRequest[];
 }
 
 export interface ThreadList {
   readonly threads: ReadonlyMap<string, ThreadShell>;
-  readonly projects: ReadonlyMap<string, string>;
+  readonly projects: ReadonlyMap<string, Project>;
   /** Where the settled threads start that the server left out. Undefined when there are none. */
   readonly olderSettled?: { readonly settledAt: string; readonly threadId?: string } | undefined;
 }
@@ -57,6 +59,8 @@ export interface ThreadRow {
   readonly project: string;
   /** For the user to read. Undefined if the server did not say. */
   readonly model: string | undefined;
+  /** How much the model thinks, if the thread says so. */
+  readonly reasoning: string | undefined;
   /** Open ones first. */
   readonly pullRequests: readonly PullRequest[];
   readonly section: ThreadSection;
@@ -83,7 +87,7 @@ function decodeThread(value: unknown): ThreadShell | undefined {
   const request = asRecord(thread.pendingRuntimeRequest);
   const requestId = asString(request?.id);
   const tasks = asArray(thread.pendingBackgroundTasks);
-  const model = asString(asRecord(thread.modelSelection)?.model);
+  const selection = decodeModelSelection(thread.modelSelection);
   const completedAt = asTime(thread.latestRunCompletedAt);
   const createdAt = asTime(request?.createdAt);
   const activity = [completedAt, createdAt, asTime(thread.latestRunRequestedAt), asTime(thread.latestUserMessageAt)];
@@ -117,15 +121,15 @@ function decodeThread(value: unknown): ThreadShell | undefined {
     createdAt: asTime(thread.createdAt) ?? 0,
     snoozedAt: asTime(thread.snoozedAt),
     snoozedUntil: asTime(thread.snoozedUntil),
-    model: model && modelName(model),
+    model: selection && modelName(selection.model),
+    reasoning: selection && reasoningOf(selection),
     pullRequests: decodePullRequests(thread),
   };
 }
 
-function addProject(projects: Map<string, string>, value: unknown) {
-  const project = asRecord(value);
-  const id = asString(project?.id);
-  if (id) projects.set(id, asString(project?.title) ?? "Untitled project");
+function addProject(projects: Map<string, Project>, value: unknown) {
+  const project = decodeProject(value);
+  if (project) projects.set(project.id, project);
 }
 
 function applySnapshot(list: ThreadList, item: JsonRecord): ThreadList {
@@ -274,6 +278,17 @@ function isSnoozed(thread: ThreadShell, status: ThreadStatus, now: number): bool
   return !(thread.status === "failed" && (thread.completedAt ?? 0) > (thread.snoozedAt ?? 0));
 }
 
+/** The projects a thread can start in, those with the newest activity first. */
+export function projectList({ projects, threads }: ThreadList): Project[] {
+  const activeAt = new Map<string, number>();
+  for (const { projectId, activeAt: time } of threads.values()) {
+    if (projectId) activeAt.set(projectId, Math.max(time, activeAt.get(projectId) ?? 0));
+  }
+  return [...projects.values()]
+    .filter(({ isArchived }) => !isArchived)
+    .sort((a, b) => (activeAt.get(b.id) ?? 0) - (activeAt.get(a.id) ?? 0) || a.title.localeCompare(b.title));
+}
+
 /** Which of T3's sections the list shows. */
 export interface ShownSections {
   /** Without it, working threads stand among the active ones, as in T3. */
@@ -335,8 +350,9 @@ export function threadRows({ threads, projects }: ThreadList, now = Date.now()):
     const row: ThreadRow = {
       id: thread.id,
       title: thread.title,
-      project: (thread.projectId && projects.get(thread.projectId)) || "No project",
+      project: (thread.projectId && projects.get(thread.projectId)?.title) || "No project",
       model: thread.model,
+      reasoning: thread.reasoning,
       pullRequests: thread.pullRequests,
       section,
       status,

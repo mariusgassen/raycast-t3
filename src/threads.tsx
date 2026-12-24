@@ -6,6 +6,7 @@ import {
   confirmAlert,
   getPreferenceValues,
   Icon,
+  Keyboard,
   List,
   openExtensionPreferences,
   showToast,
@@ -14,6 +15,7 @@ import {
 import { showFailureToast, usePromise } from "@raycast/utils";
 import { useState, useSyncExternalStore } from "react";
 import { loadPairing, removePairing, useClient } from "./connection";
+import { NewThreadForm } from "./launch-form";
 import { PairForm } from "./pair";
 import { pullRequestBadge, STATUS_TAGS } from "./status";
 import { rowsInSections, type Pairing, type T3Client, type ThreadRow, type ThreadSection } from "./t3";
@@ -126,6 +128,14 @@ function ThreadList({
 
   const serverActions = (
     <ActionPanel.Section title={pairing.serverName}>
+      {phase === "live" && (
+        <Action.Push
+          title="New Thread"
+          icon={Icon.Plus}
+          shortcut={Keyboard.Shortcut.Common.New}
+          target={<NewThreadForm client={client} pairing={pairing} />}
+        />
+      )}
       {phase !== "live" && <Action title="Retry Now" icon={Icon.ArrowClockwise} onAction={onRetry} />}
       <Action title="Change Server" icon={Icon.Link} onAction={onChangeServer} />
       <Action title="Open Settings" icon={Icon.Gear} onAction={openExtensionPreferences} />
@@ -216,7 +226,15 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
       icon={{ source: Icon.Dot, tintColor: tag?.color ?? Color.SecondaryText }}
       accessories={[
         ...pullRequestBadge(row.pullRequests),
-        ...(row.model ? [{ icon: Icon.ComputerChip, text: row.model, tooltip: "Model" }] : []),
+        ...(row.model
+          ? [
+              {
+                icon: Icon.ComputerChip,
+                text: row.model,
+                tooltip: row.reasoning ? `Model · Reasoning: ${row.reasoning}` : "Model",
+              },
+            ]
+          : []),
         ...(tag ? [{ tag }] : []),
         ...(row.snoozedUntil
           ? [
