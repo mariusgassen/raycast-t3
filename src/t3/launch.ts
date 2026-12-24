@@ -9,6 +9,7 @@ type OptionValue = string | boolean;
 
 /** From the most careful to the freest, as in T3. */
 const RUNTIME_MODES: readonly RuntimeMode[] = ["approval-required", "auto-accept-edits", "auto", "full-access"];
+const INTERACTION_MODES: readonly InteractionMode[] = ["default", "plan"];
 const WORKSPACES: readonly Workspace[] = ["local", "worktree"];
 
 export interface ModelSelection {
@@ -84,6 +85,20 @@ export interface LaunchSetup {
   readonly startFromOrigin: boolean;
 }
 
+/** What the next turn of an existing thread runs with. */
+export interface ThreadSettings {
+  readonly selection: ModelSelection;
+  readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: InteractionMode;
+}
+
+export type SettingChoices = Pick<LaunchChoices, "modelKey" | "options" | "runtimeMode" | "interactionMode">;
+
+export interface SettingsSetup extends ThreadSettings {
+  readonly model: Model;
+  readonly values: LaunchSetup["values"];
+}
+
 /** T3 Code runs a command ID once, so sending the same launch again cannot start a second thread. */
 export interface Launch {
   readonly threadId: string;
@@ -113,6 +128,14 @@ export function decodeModelSelection(value: unknown): ModelSelection | undefined
     : Object.entries(asRecord(selection?.options) ?? {});
   const options = pairs.flatMap(([id, option]) => (id && isOptionValue(option) ? [[id, option] as const] : []));
   return { instanceId, model, options: Object.fromEntries(options) };
+}
+
+/** Undefined if any part is missing or unknown, because a form would then show something wrong. */
+export function decodeThreadSettings(thread: JsonRecord): ThreadSettings | undefined {
+  const selection = decodeModelSelection(thread.modelSelection);
+  const runtimeMode = oneOf(RUNTIME_MODES, thread.runtimeMode);
+  const interactionMode = oneOf(INTERACTION_MODES, thread.interactionMode);
+  return selection && runtimeMode && interactionMode ? { selection, runtimeMode, interactionMode } : undefined;
 }
 
 /** Each provider has its own name for this. */
@@ -225,6 +248,81 @@ export function decodeBranches(value: unknown): Branches {
   return { isRepository: result?.isRepo !== false, names };
 }
 
+const findModel = (models: readonly Model[], selection: ModelSelection | undefined) =>
+  selection && models.find(({ instanceId, id }) => instanceId === selection.instanceId && id === selection.model);
+
+/** `values` is what a form shows, `options` only what somebody set. */
+function resolveOptions(model: Model, explicit: Readonly<Record<string, OptionValue>>) {
+  const values: Record<string, OptionValue | undefined> = {};
+  const options: Record<string, OptionValue> = {};
+  for (const { id, choices: known, initial } of model.options) {
+    const value = explicit[id];
+    const isValid = known ? known.some((choice) => choice.value === value) : typeof value === "boolean";
+    values[id] = isValid ? value : initial;
+    // T3's name for "send no variant".
+    if (isValid && value !== undefined && value !== "t3:default") options[id] = value;
+  }
+  return { values, options };
+}
+
+/** As in T3, a mode the provider does not know becomes its most careful one. */
+const supportedMode = ({ runtimeModes }: Model, wanted: RuntimeMode): RuntimeMode =>
+  runtimeModes.includes(wanted) ? wanted : (runtimeModes[0] ?? "approval-required");
+
+/** Undefined while the picked model, or else the thread's own, is not on offer. */
+export function resolveSettings(
+  models: readonly Model[],
+  current: ThreadSettings,
+  choices: SettingChoices,
+): SettingsSetup | undefined {
+  const own = findModel(models, current.selection);
+  const model = choices.modelKey ? models.find(({ key }) => key === choices.modelKey) : own;
+  if (!model) return undefined;
+  const stored = model === own ? current.selection.options : {};
+  const { values, options } = resolveOptions(model, { ...stored, ...choices.options });
+  const known = new Set(model.options.map(({ id }) => id));
+  // What this form cannot show stays as it is.
+  const unknown = Object.entries(stored).filter(([id]) => !known.has(id));
+  return {
+    model,
+    values,
+    selection: {
+      instanceId: model.instanceId,
+      model: model.id,
+      options: { ...Object.fromEntries(unknown), ...options },
+    },
+    runtimeMode: supportedMode(model, choices.runtimeMode ?? current.runtimeMode),
+    interactionMode: model.canPlan ? (choices.interactionMode ?? current.interactionMode) : "default",
+  };
+}
+
+const sameSelection = (a: ModelSelection, b: ModelSelection) => {
+  const ids = Object.keys(a.options);
+  return (
+    a.instanceId === b.instanceId &&
+    a.model === b.model &&
+    ids.length === Object.keys(b.options).length &&
+    ids.every((id) => a.options[id] === b.options[id])
+  );
+};
+
+const selectionPayload = ({ instanceId, model, options }: ModelSelection) => {
+  const list = Object.entries(options).map(([id, value]) => ({ id, value }));
+  return { instanceId, model, ...(list.length > 0 && { options: list }) };
+};
+
+/** The commands that lead from one to the other, in T3's order. */
+export function settingCommands(current: ThreadSettings, next: ThreadSettings): JsonRecord[] {
+  const { selection, runtimeMode, interactionMode } = next;
+  return [
+    ...(sameSelection(current.selection, selection)
+      ? []
+      : [{ type: "thread.model-selection.set", modelSelection: selectionPayload(selection) }]),
+    ...(current.runtimeMode === runtimeMode ? [] : [{ type: "thread.runtime-mode.set", runtimeMode }]),
+    ...(current.interactionMode === interactionMode ? [] : [{ type: "thread.interaction-mode.set", interactionMode }]),
+  ];
+}
+
 /**
  * Fills what the user did not pick, in T3's order: the project's setting, the server's, the last
  * used model, then the provider's own. Undefined when no model can run.
@@ -236,8 +334,7 @@ export function resolveLaunch(
   context: { readonly lastUsed?: ModelSelection | undefined; readonly isRepository?: boolean | undefined } = {},
 ): LaunchSetup | undefined {
   const own = projectDefaults.get(project.id);
-  const find = (selection: ModelSelection | undefined) =>
-    selection && models.find(({ instanceId, id }) => instanceId === selection.instanceId && id === selection.model);
+  const find = (selection: ModelSelection | undefined) => findModel(models, selection);
   const preferred = [own?.model, project.model, defaults.model, context.lastUsed].filter((selection) =>
     find(selection),
   );
@@ -249,16 +346,7 @@ export function resolveLaunch(
   if (!model) return undefined;
 
   const stored = preferred.find((selection) => find(selection) === model)?.options ?? {};
-  const explicit = { ...stored, ...choices.options };
-  const values: Record<string, OptionValue | undefined> = {};
-  const options: Record<string, OptionValue> = {};
-  for (const { id, choices: known, initial } of model.options) {
-    const value = explicit[id];
-    const isValid = known ? known.some((choice) => choice.value === value) : typeof value === "boolean";
-    values[id] = isValid ? value : initial;
-    // T3's name for "send no variant".
-    if (isValid && value !== undefined && value !== "t3:default") options[id] = value;
-  }
+  const { values, options } = resolveOptions(model, { ...stored, ...choices.options });
 
   const wantedMode = choices.runtimeMode ?? own?.runtimeMode ?? defaults.runtimeMode ?? "full-access";
   const wantedWorkspace = choices.workspace ?? own?.workspace ?? project.workspace ?? defaults.workspace ?? "local";
@@ -267,8 +355,7 @@ export function resolveLaunch(
     model,
     values,
     selection: { instanceId: model.instanceId, model: model.id, options },
-    // As in T3, a mode the provider does not know becomes its most careful one.
-    runtimeMode: model.runtimeModes.includes(wantedMode) ? wantedMode : (model.runtimeModes[0] ?? "approval-required"),
+    runtimeMode: supportedMode(model, wantedMode),
     interactionMode: model.canPlan ? (choices.interactionMode ?? "default") : "default",
     workspace,
     branch: workspace === "worktree" ? choices.branch : undefined,
@@ -302,7 +389,6 @@ export function provisionalTitle(text: string): string {
 /** The payload of `orchestration.launchThread`. */
 export function launchPayload({ threadId, messageId, commandId, projectId, text, setup }: Launch): JsonRecord {
   const { selection, runtimeMode, interactionMode, workspace, branch, startFromOrigin } = setup;
-  const options = Object.entries(selection.options).map(([id, value]) => ({ id, value }));
   return {
     commandId,
     // T3 has no value for other clients. The user chose this one for messages.
@@ -311,11 +397,7 @@ export function launchPayload({ threadId, messageId, commandId, projectId, text,
     projectId,
     title: provisionalTitle(text),
     generateTitle: true,
-    modelSelection: {
-      instanceId: selection.instanceId,
-      model: selection.model,
-      ...(options.length > 0 && { options }),
-    },
+    modelSelection: selectionPayload(selection),
     runtimeMode,
     interactionMode,
     workspaceStrategy:

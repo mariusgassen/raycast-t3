@@ -1,5 +1,12 @@
 import { asArray, asNumber, asRecord, asString, asTime, type JsonRecord } from "./json";
-import { decodeModelSelection, decodeProject, reasoningOf, type Project } from "./launch";
+import {
+  decodeModelSelection,
+  decodeProject,
+  decodeThreadSettings,
+  reasoningOf,
+  type Project,
+  type ThreadSettings,
+} from "./launch";
 import { decodePullRequests, modelName, type PullRequest } from "./pull-request";
 
 interface ThreadShell {
@@ -32,6 +39,7 @@ interface ThreadShell {
   readonly snoozedUntil: number | undefined;
   readonly model: string | undefined;
   readonly reasoning: string | undefined;
+  readonly settings: ThreadSettings | undefined;
   readonly pullRequests: readonly PullRequest[];
 }
 
@@ -61,11 +69,15 @@ export interface ThreadRow {
   readonly model: string | undefined;
   /** How much the model thinks, if the thread says so. */
   readonly reasoning: string | undefined;
+  /** Undefined if this client does not know all of them. */
+  readonly settings: ThreadSettings | undefined;
   /** Open ones first. */
   readonly pullRequests: readonly PullRequest[];
   readonly section: ThreadSection;
   readonly status: ThreadStatus;
   readonly isRunning: boolean;
+  /** Whether a turn or background work runs, also while the agent waits for an answer. */
+  readonly canStop: boolean;
   /** T3 refuses to settle a thread that runs or asks something. */
   readonly canSettle: boolean;
   /** For a settled thread, when it was settled. */
@@ -123,6 +135,7 @@ function decodeThread(value: unknown): ThreadShell | undefined {
     snoozedUntil: asTime(thread.snoozedUntil),
     model: selection && modelName(selection.model),
     reasoning: selection && reasoningOf(selection),
+    settings: decodeThreadSettings(thread),
     pullRequests: decodePullRequests(thread),
   };
 }
@@ -353,10 +366,12 @@ export function threadRows({ threads, projects }: ThreadList, now = Date.now()):
       project: (thread.projectId && projects.get(thread.projectId)?.title) || "No project",
       model: thread.model,
       reasoning: thread.reasoning,
+      settings: thread.settings,
       pullRequests: thread.pullRequests,
       section,
       status,
       isRunning: SECTION_OF[status] === "working",
+      canStop: isLive(thread) || thread.backgroundTasks > 0,
       canSettle: section !== "settled" && SECTION_OF[status] === "active",
       activeAt: section === "settled" ? (thread.settledAt ?? activeAt) : activeAt,
       snoozedUntil: section === "snoozed" ? thread.snoozedUntil : undefined,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { outcomeOf, prepareReply, T3Client, type ClientState, replyModes } from "./client";
-import { prepareLaunch, resolveLaunch } from "./launch";
+import { prepareLaunch, resolveLaunch, type ThreadSettings } from "./launch";
 import { openRpc } from "./rpc";
 import { createSocketUrl, decodePairing, pair, pairCommand, type Pairing } from "./session";
 import { startFakeServer, type FakeServer } from "./testing/fake-server";
@@ -558,6 +558,51 @@ describe("launch", () => {
     await until(lost.target, ({ phase }) => phase === "live");
     server.snapshot = { projection: { messages: [{ id: lost.launch.messageId, role: "user", text: "Hello" }] } };
     expect(await lost.target.launch(lost.launch)).toBe("accepted");
+  });
+});
+
+describe("running threads", () => {
+  const settings: ThreadSettings = {
+    selection: { instanceId: "a", model: "m", options: { effort: "low" } },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+  };
+  const start = async (fails?: string) => {
+    server.onRequest = ({ tag, payload, chunk, succeed, fail }) => {
+      if (tag === "orchestration.subscribeShell") chunk(snapshotOf(thread()));
+      else if ((payload as { type?: string }).type === fails) fail({ message: "Busy." });
+      else succeed({ sequence: 1 });
+    };
+    return live();
+  };
+
+  it("changes only what differs", async () => {
+    const target = await start();
+    const selection = { ...settings.selection, options: { effort: "high" } };
+    await target.changeSettings("t", settings, settings);
+    expect(answered()).toHaveLength(0);
+    await target.changeSettings("t", settings, { ...settings, selection, interactionMode: "plan" });
+    expect(answered().map(({ payload }) => payload)).toMatchObject([
+      {
+        type: "thread.model-selection.set",
+        threadId: "t",
+        modelSelection: { instanceId: "a", model: "m", options: [{ id: "effort", value: "high" }] },
+      },
+      { type: "thread.interaction-mode.set", interactionMode: "plan" },
+    ]);
+  });
+
+  it("ends at the first refusal", async () => {
+    const target = await start("thread.runtime-mode.set");
+    const next: ThreadSettings = { ...settings, runtimeMode: "approval-required", interactionMode: "plan" };
+    await expect(target.changeSettings("t", settings, next)).rejects.toMatchObject({ message: "Busy." });
+    expect(answered()).toHaveLength(1);
+  });
+
+  it("stops a thread", async () => {
+    const target = await start();
+    await target.stopThread("t");
+    expect(answered().map(({ payload }) => payload)).toMatchObject([{ type: "thread.stop", threadId: "t" }]);
   });
 });
 

@@ -19,7 +19,7 @@ import { NewThreadForm } from "./launch-form";
 import { PairForm } from "./pair";
 import { pullRequestBadge, STATUS_TAGS } from "./status";
 import { rowsInSections, type Pairing, type T3Client, type ThreadRow, type ThreadSection } from "./t3";
-import { OpenActions, RequestActions, SettleAction } from "./thread-actions";
+import { OpenActions, RequestActions, SettingsAction, SettleAction, StopAction } from "./thread-actions";
 import { timeText } from "./text";
 
 const SECTIONS: readonly { id: ThreadSection; title: string }[] = [
@@ -251,6 +251,8 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
         <ActionPanel>
           <RequestActions client={client} row={row} pairing={pairing} />
           <OpenActions client={client} row={row} pairing={pairing} />
+          <SettingsAction client={client} row={row} pairing={pairing} />
+          <StopAction client={client} row={row} pairing={pairing} />
           <SettleAction client={client} row={row} pairing={pairing} />
           {serverActions}
         </ActionPanel>

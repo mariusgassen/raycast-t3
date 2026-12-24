@@ -10,31 +10,22 @@ import {
   type LastLaunch,
   type LaunchDraft,
 } from "./drafts";
+import { ModelFields } from "./model-fields";
 import {
   prepareLaunch,
   provisionalTitle,
   resolveLaunch,
   toT3Error,
   type Branches,
-  type InteractionMode,
   type Launch,
   type LaunchChoices,
   type LaunchOptions,
-  type ModelOption,
   type Pairing,
-  type RuntimeMode,
   type T3Client,
   type ThreadRow,
   type Workspace,
 } from "./t3";
 
-/** T3's own labels. */
-const ACCESS: Record<RuntimeMode, { readonly title: string; readonly info: string }> = {
-  "approval-required": { title: "Supervised", info: "Ask before commands and file changes." },
-  "auto-accept-edits": { title: "Auto-accept edits", info: "Auto-approve edits, ask before other actions." },
-  auto: { title: "Auto", info: "Supported providers approve routine actions; others still ask." },
-  "full-access": { title: "Full access", info: "Allow commands and edits without prompts." },
-};
 const DEFAULT_BRANCH = "";
 
 interface Props {
@@ -73,10 +64,12 @@ function Started({ client, pairing, launch }: Props & { launch: Launch }) {
     project: projects.find(({ id }) => id === launch.projectId)?.title ?? "",
     model: undefined,
     reasoning: undefined,
+    settings: undefined,
     pullRequests: [],
     section: "working",
     status: "setting-up",
     isRunning: true,
+    canStop: false,
     canSettle: false,
     activeAt: 0,
     snoozedUntil: undefined,
@@ -142,10 +135,7 @@ function LaunchForm({ client, pairing, draft, last, onStarted }: LaunchFormProps
     return () => void (isCurrent = false);
   }, [client, isLive, folder]);
 
-  // Raycast also reports values this form sets itself, which must not count as a choice.
-  const choose = <T,>(shown: T, next: T, change: LaunchChoices) => {
-    if (next !== shown) setChoices((current) => ({ ...current, ...change }));
-  };
+  const choose = (change: LaunchChoices) => setChoices((current) => ({ ...current, ...change }));
 
   async function start() {
     if (isBusy.current) return;
@@ -190,7 +180,6 @@ function LaunchForm({ client, pairing, draft, last, onStarted }: LaunchFormProps
     }
   }
 
-  const providers = [...new Set(options?.models.map(({ provider }) => provider))];
   const notes = [
     !isLive && (connectionError?.message ?? "Connecting to T3 Code…"),
     !client.canRespond && "This connection cannot start threads. Open Threads and choose Change Server to pair again.",
@@ -239,63 +228,13 @@ function LaunchForm({ client, pairing, draft, last, onStarted }: LaunchFormProps
       )}
       {setup && options && (
         <>
-          <Form.Dropdown
-            id="model"
-            title="Model"
-            value={setup.model.key}
-            onChange={(modelKey) => choose(setup.model.key, modelKey, { modelKey, options: {} })}
-          >
-            {providers.map((provider) => (
-              <Form.Dropdown.Section key={provider} title={provider}>
-                {options.models
-                  .filter((model) => model.provider === provider)
-                  .map(({ key, name }) => (
-                    <Form.Dropdown.Item key={key} value={key} title={name} />
-                  ))}
-              </Form.Dropdown.Section>
-            ))}
-          </Form.Dropdown>
-          {setup.model.options.map((option) => (
-            <OptionField
-              key={`${setup.model.key}:${option.id}`}
-              id={`option:${setup.model.key}:${option.id}`}
-              option={option}
-              value={setup.values[option.id]}
-              onChange={(value) =>
-                choose(setup.values[option.id], value, { options: { ...choices.options, [option.id]: value } })
-              }
-            />
-          ))}
-          {setup.model.canPlan && (
-            <Form.Dropdown
-              id="mode"
-              title="Mode"
-              value={setup.interactionMode}
-              onChange={(next) =>
-                choose<string>(setup.interactionMode, next, { interactionMode: next as InteractionMode })
-              }
-            >
-              <Form.Dropdown.Item value="default" title="Build" />
-              <Form.Dropdown.Item value="plan" title="Plan" />
-            </Form.Dropdown>
-          )}
-          <Form.Dropdown
-            id="access"
-            title="Access"
-            info={setup.model.runtimeModes.map((mode) => `${ACCESS[mode].title}: ${ACCESS[mode].info}`).join("\n")}
-            value={setup.runtimeMode}
-            onChange={(next) => choose<string>(setup.runtimeMode, next, { runtimeMode: next as RuntimeMode })}
-          >
-            {setup.model.runtimeModes.map((mode) => (
-              <Form.Dropdown.Item key={mode} value={mode} title={ACCESS[mode].title} />
-            ))}
-          </Form.Dropdown>
+          <ModelFields models={options.models} setup={setup} choices={choices} onChoose={choose} />
           {repository?.isRepository !== false && (
             <Form.Dropdown
               id="workspace"
               title="Workspace"
               value={setup.workspace}
-              onChange={(next) => choose<string>(setup.workspace, next, { workspace: next as Workspace })}
+              onChange={(next) => next !== setup.workspace && choose({ workspace: next as Workspace })}
             >
               <Form.Dropdown.Item value="local" title="Current checkout" />
               <Form.Dropdown.Item value="worktree" title="New worktree" />
@@ -306,7 +245,7 @@ function LaunchForm({ client, pairing, draft, last, onStarted }: LaunchFormProps
               id="branch"
               title="Start From"
               value={setup.branch ?? DEFAULT_BRANCH}
-              onChange={(next) => choose(setup.branch ?? DEFAULT_BRANCH, next, { branch: next || undefined })}
+              onChange={(next) => next !== (setup.branch ?? DEFAULT_BRANCH) && choose({ branch: next || undefined })}
             >
               <Form.Dropdown.Item value={DEFAULT_BRANCH} title="Default branch" />
               {[...new Set([...(setup.branch ? [setup.branch] : []), ...repository.names])].map((name) => (
@@ -318,29 +257,5 @@ function LaunchForm({ client, pairing, draft, last, onStarted }: LaunchFormProps
       )}
       {notes.length > 0 && <Form.Description text={notes.join("\n\n")} />}
     </Form>
-  );
-}
-
-interface OptionFieldProps {
-  readonly id: string;
-  readonly option: ModelOption;
-  readonly value: string | boolean | undefined;
-  readonly onChange: (value: string | boolean) => void;
-}
-
-function OptionField({ id, option, value, onChange }: OptionFieldProps) {
-  if (!option.choices) return <Form.Checkbox id={id} label={option.label} value={value === true} onChange={onChange} />;
-  return (
-    <Form.Dropdown
-      id={id}
-      title={option.label}
-      value={typeof value === "string" ? value : ""}
-      onChange={(next) => next && onChange(next)}
-    >
-      {value === undefined && <Form.Dropdown.Item value="" title="Default" />}
-      {option.choices.map((choice) => (
-        <Form.Dropdown.Item key={choice.value} value={choice.value} title={choice.label} />
-      ))}
-    </Form.Dropdown>
   );
 }
