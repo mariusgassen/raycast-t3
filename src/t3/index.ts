@@ -15,6 +15,7 @@ export {
 } from "./client";
 export { turnsOf, withOlder, type Conversation, type StepVisibility, type Turn, type TurnStatus } from "./conversation";
 export { T3Error, toT3Error } from "./errors";
+export { combinedState, type PullRequest, type PullRequestState } from "./pull-request";
 export {
   buildAnswers,
   emptyDraft,

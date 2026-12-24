@@ -51,7 +51,11 @@ A `snapshot` that has `resolvedRepositoryIdentityRoots` only refreshes projects 
 
 The extension follows T3's web and iOS apps in wording, status, order of information and rules, using Raycast's own components. It uses no T3 logos.
 
-**Threads.** One row per thread: title, project, status, time.
+**Threads.** One row per thread: title, project, server, pull requests, model, status, time.
+
+- The thread list already carries the model and the pull requests, so a row needs no further request. T3 refreshes their state. Links the user removed are left out.
+- As in T3's web app, one badge stands for all pull requests, with its colours and its rule for a common state. Raycast has no such icons, so `assets/pr-*.svg` are drawn for this extension. T3 shows the provider as a logo. This extension shows the model's name instead.
+- A pull request that T3 only found by the thread's branch is not shown, because the list does not carry its state.
 
 | Section   | Contents                                                 | Status label and colour                        |
 | --------- | -------------------------------------------------------- | ---------------------------------------------- |

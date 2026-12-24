@@ -15,7 +15,7 @@ import { showFailureToast, usePromise } from "@raycast/utils";
 import { useState, useSyncExternalStore } from "react";
 import { loadPairing, removePairing, useClient } from "./connection";
 import { PairForm } from "./pair";
-import { STATUS_TAGS } from "./status";
+import { pullRequestBadge, STATUS_TAGS } from "./status";
 import { rowsInSections, type Pairing, type T3Client, type ThreadRow, type ThreadSection } from "./t3";
 import { OpenActions, RequestActions, SettleAction } from "./thread-actions";
 import { timeText } from "./text";
@@ -206,9 +206,17 @@ function ThreadItem({ row, client, pairing, serverActions }: ThreadItemProps) {
     <List.Item
       id={row.id}
       title={row.title}
-      subtitle={row.project}
+      subtitle={`${row.project} · ${pairing.serverName}`}
+      keywords={[
+        row.project,
+        pairing.serverName,
+        row.model ?? "",
+        ...row.pullRequests.map(({ number }) => `#${number}`),
+      ]}
       icon={{ source: Icon.Dot, tintColor: tag?.color ?? Color.SecondaryText }}
       accessories={[
+        ...pullRequestBadge(row.pullRequests),
+        ...(row.model ? [{ icon: Icon.ComputerChip, text: row.model, tooltip: "Model" }] : []),
         ...(tag ? [{ tag }] : []),
         ...(row.snoozedUntil
           ? [
