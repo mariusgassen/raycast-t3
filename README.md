@@ -28,7 +28,7 @@ A code from `t3 pair` works as well.
 
 You can set the address in the extension settings, so that it is already filled in.
 
-The pairing lets the extension read your threads, answer requests and send messages **as you**. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
+The pairing lets the extension read your threads, answer requests, send messages and change pull requests **as you**. T3 Code has no permission for pull requests alone, so the pairing covers everything it may change in repositories. Raycast stores it on your Mac, and it is only sent to the server you paired. Addresses outside your own network need HTTPS. To revoke it, open Settings, Sharing & access in T3 Code.
 
 ## Threads
 
@@ -57,6 +57,18 @@ Each row shows the project, the server, linked pull requests, the model, the sta
 
 - `⌘E` changes the model, its reasoning, the mode and the access of a thread. While the agent works, some changes only count from the next turn. T3 Code may refuse new access until then, and another provider can be chosen once the agent is done.
 - `⌘⇧.` stops the agent. Queued messages wait.
+
+## Pull requests
+
+`⌘⇧P` on a thread shows its pull request, or a list if there are several: checks with failed ones first, reviews, conflicts, the description and the newest comments.
+
+- `↵` opens it in the browser, and `⌘⇧K` lists the checks to open one.
+- `⌘⇧M` merges with the method you choose, after a confirmation that names failed checks and missing reviews. Nothing is merged if there are commits you have not seen. Auto-merge works the same way.
+- `⌘N` writes a comment, `⌘⇧R` a review. What you typed is kept until it is sent.
+- You can also update the branch, switch between draft and ready, close and reopen.
+- Only what the host and your rights allow is offered. Stacks, diffs, comments on lines and labels stay in T3 Code.
+
+Paired before this was added? Then you can only read pull requests. Choose "Change Server" in the thread list and pair again with the new command. The old connection can be revoked in T3 Code.
 
 ## Settings
 

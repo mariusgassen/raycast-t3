@@ -28,7 +28,7 @@ import {
   type TurnStatus,
 } from "./t3";
 import { OpenThreadActions } from "./t3-app";
-import { RequestActions, SettingsAction, StopAction, type ThreadProps } from "./thread-actions";
+import { PullRequestAction, RequestActions, SettingsAction, StopAction, type ThreadProps } from "./thread-actions";
 import { shortTitle, timeText } from "./text";
 
 /** Agents write faster than a view should redraw. */
@@ -185,6 +185,7 @@ export function ConversationView({ threadId, ...props }: Props) {
       )}
       {canWrite && (
         <>
+          <PullRequestAction {...props} row={row} />
           <SettingsAction {...props} row={row} />
           <StopAction {...props} row={row} />
         </>

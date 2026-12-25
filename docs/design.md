@@ -11,6 +11,7 @@ Status: approved. Checked against T3 Code 0.1.17 (`7d83e0ca`), protocol 2.
 | `src/request.tsx`      | One request: full text, reason, warnings, actions.                                                                                                                                                                                       |
 | `src/connection.ts`    | Loads and saves the pairing in Raycast storage. React hook that opens the client on mount and closes it on unmount.                                                                                                                      |
 | `src/question.tsx`     | The form for an agent's questions.                                                                                                                                                                                                       |
+| `src/pull-request.tsx` | A thread's pull requests: state, checks, comments and what can be done. `src/pull-request-form.tsx` writes comments and reviews.                                                                                                         |
 | `src/reply.tsx`        | Sends messages without losing or doubling them, and the form for longer ones.                                                                                                                                                            |
 | `src/conversation.tsx` | A thread with its messages and responses, as they happen, and the field to write in.                                                                                                                                                     |
 | `src/drafts.ts`        | Keeps text that was not confirmed as sent in Raycast storage.                                                                                                                                                                            |
@@ -25,7 +26,7 @@ The extension connects to any reachable T3 Code server. It needs no T3 Code inst
 **Pairing (this POC).** The form takes a pairing link, or a hostname and a code. It accepts T3's direct links, `app.t3.codes` links and `t3code://pair` links. A hostname without a scheme means HTTPS, as in T3.
 
 1. `GET /.well-known/t3/environment`, refusing redirects. Protocol must be 2.
-2. Create a P-256 key pair. Exchange the code at `/oauth/token` with a DPoP proof, asking only for `orchestration:read` and `orchestration:operate`, even if the code allows more.
+2. Create a P-256 key pair. Exchange the code at `/oauth/token` with a DPoP proof, asking only for `orchestration:read`, `orchestration:operate` and `source-control:write`, even if the code allows more.
 3. Save the pairing. Later openings go straight to step 4.
 4. Exchange the token for a ticket at `/api/auth/websocket-ticket/rpc` and open `/ws?orchestrationProtocol=2&wsTicket=…&dpop=…`. Without the first parameter the server answers 426. Behind a proxy that marks sockets as `wss`, such as Traefik, T3 Code compares the proof with an `http` address, so a refused socket is tried once more with that form.
 5. Call `subscribeShell` with `omitIdleSubagents` and `omitOlderSettled`, if the server advertises them. Acknowledge every chunk. Apply updates by thread ID.
@@ -161,7 +162,7 @@ The user chose `web`, so that replies behave as in T3's own app: they also resum
 
 Status: approved and built. A command of its own, and `⌘N` in the list. Both show the same form.
 
-- Projects come from the thread list, those with the newest activity first. Models, their options and the defaults come from `server.getConfig`, branches from `vcs.listRefs`. The pairing's two scopes are enough.
+- Projects come from the thread list, those with the newest activity first. Models, their options and the defaults come from `server.getConfig`, branches from `vcs.listRefs`. The two `orchestration` scopes are enough.
 - Only providers that are ready are offered, without models hidden in T3 and in the user's order there.
 - A model's options are drawn from its descriptors, so new ones need no change here. An option with a single choice is left out. So is "Ultrathink", because T3's apps write it into the prompt instead of sending it.
 - Defaults follow T3's order: the project's setting, the server's, the last used model, then the provider's. Only options that somebody set are sent. A mode the provider does not support becomes its most careful one, as in T3.
@@ -178,6 +179,20 @@ Status: approved and built. `⌘E` and `⌘⇧.` in the list and in the conversa
 - Another provider replaces the session. While work runs or a request is open, only the same provider's models are offered.
 - A thread's model that is not on offer is shown as such, never as another one. Options the form does not know stay as they are.
 - `thread.stop` ends the turn, its background work and delegated tasks, and holds the queue. It asks first, with a choice not to ask again. It needs the server's `threadStop` capability.
+
+## Pull requests
+
+Status: approved and built. `⌘⇧P` in the list and in the conversation. `⌘P` is reserved by Raycast.
+
+- Reading uses `pullRequests.detail` and `pullRequests.activity`. The view reads again when the thread list reports a change of the pull request. "Refresh" first calls `pullRequests.invalidate`, so that T3 asks the host.
+- Changes need `source-control:write`, which covers everything T3 may change in repositories. The user chose that every new pairing asks for it. T3 grants the part of the request that the code allows, so older codes still work and can only read pull requests.
+- What is offered follows T3's web app: the host's capabilities, the user's rights, and for merging the repository's methods. A conflict, a draft or a merge queue hides merging. T3 checks all of it again.
+- Merging, auto-merge and reviews send the newest commit the user was shown as `expectedHeadSha`, and T3 refuses if it is no longer the newest. Without that ID, no merge is offered.
+- As in T3, a pull request in a native stack has no merge of its own. Merging a stack is left out, and so is merging when T3 cannot tell.
+- Merging, turning on auto-merge and closing ask first. The rest can be undone or is written by the user.
+- T3 has no ID against sending a change twice. After a lost reply the result is "unknown", nothing is sent again by itself, and the text stays.
+- Comments on code are read from their threads. Resolved ones are left out. Titles, descriptions and comments can come from anyone, so they go through `src/markdown.ts`, and only plain web addresses can be opened.
+- Left out: diffs, comments on lines, labels, reviewers, reverting, deleting branches. No way to restart checks was found in T3's client API.
 
 ## Settings
 
@@ -205,6 +220,7 @@ Status: approved and built. The names and values are those of T3's `ClientSettin
 | Not a T3 Code server, or it redirects | Says so. No code is sent. A paired server is tried again                 |
 | Code wrong, used or expired           | Create a new code. Codes last 5 minutes by default and work once         |
 | Code lacks `orchestration:operate`    | The list works, but this connection cannot respond to approvals          |
+| Code lacks `source-control:write`     | Pull requests can only be read, with a hint to pair again                |
 | Environment ID differs                | A different server answers at this address. Nothing is sent              |
 | 401                                   | One renewal, then "Pair again"                                           |
 | Clock differs by over 5 minutes       | Check this Mac's clock, because key proofs are timed                     |

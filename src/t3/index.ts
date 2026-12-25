@@ -36,7 +36,16 @@ export {
   type ThreadSettings,
   type Workspace,
 } from "./launch";
-export { combinedState, type PullRequest, type PullRequestState } from "./pull-request";
+export { combinedState, type PullRequest, type PullRequestRef, type PullRequestState } from "./pull-request";
+export {
+  type CheckStatus,
+  type MergeMethod,
+  type PullRequestChange,
+  type PullRequestComment,
+  type PullRequestComments,
+  type PullRequestDetail,
+  type ReviewVerdict,
+} from "./pull-request-detail";
 export {
   buildAnswers,
   emptyDraft,

@@ -15,9 +15,20 @@ import {
   type ThreadSettings,
 } from "./launch";
 import { decodeQuestionRequest, sameAnswers, type Answers, type QuestionRequest } from "./question";
+import type { PullRequestRef } from "./pull-request";
+import {
+  decodePullRequestComments,
+  decodePullRequestDetail,
+  mayBeInStack,
+  type PullRequestChange,
+  type PullRequestComments,
+  type PullRequestDetail,
+  type ReviewVerdict,
+} from "./pull-request-detail";
 import { openRpc, type RpcConnection } from "./rpc";
 import {
   authorizedRequest,
+  canChangeRepositories,
   canOperate,
   createSocketUrl,
   describeServer,
@@ -40,6 +51,8 @@ import {
 const MAX_BRANCHES = 200;
 /** T3 can fetch from the remote before it answers. */
 const LAUNCH_MS = 90_000;
+/** T3 asks the host, which can take a while. */
+const PULL_REQUEST_MS = 60_000;
 
 export interface ClientState {
   /** `stopped` needs the user. `reconnecting` retries by itself. */
@@ -164,6 +177,10 @@ export class T3Client {
 
   get canRespond() {
     return canOperate(this.pairing);
+  }
+
+  get canChangePullRequests() {
+    return canChangeRepositories(this.pairing);
   }
 
   start() {
@@ -333,6 +350,74 @@ export class T3Client {
     const rpc = this.requireLive();
     if (!this.canStopThreads) throw new T3Error("rejected", "Update T3 Code to stop threads from here.");
     await rpc.call("orchestration.dispatchCommand", { type: "thread.stop", commandId: randomUUID(), threadId });
+  }
+
+  /** With `isFresh`, T3 asks the host again instead of using what it knows. */
+  async loadPullRequest(ref: PullRequestRef, isFresh = false): Promise<PullRequestDetail> {
+    const rpc = this.requireLive();
+    if (isFresh) await rpc.call("pullRequests.invalidate", { reference: ref }, PULL_REQUEST_MS);
+    const value = await rpc.call("pullRequests.detail", ref, PULL_REQUEST_MS);
+    const stack = mayBeInStack(value)
+      ? await rpc.call("pullRequests.stack", ref, PULL_REQUEST_MS).then(
+          (found) => (found ? "member" : "none"),
+          () => "unknown" as const,
+        )
+      : "none";
+    const detail = decodePullRequestDetail(ref, value, stack);
+    if (!detail) throw new T3Error("invalid-response", "T3 Code sent a pull request this extension cannot read.");
+    return detail;
+  }
+
+  async loadPullRequestComments(ref: PullRequestRef): Promise<PullRequestComments> {
+    return decodePullRequestComments(await this.requireLive().call("pullRequests.activity", ref, PULL_REQUEST_MS));
+  }
+
+  /** Merging is refused if the pull request has commits that `shown` does not. */
+  async changePullRequest(shown: PullRequestDetail, change: PullRequestChange): Promise<"accepted" | "unknown"> {
+    const merges = change.action === "merge" || change.action === "enable-auto-merge";
+    if (merges && !shown.headSha) throw new T3Error("invalid-input", "The newest commit is unknown.");
+    return this.write("pullRequests.runAction", {
+      ...shown.ref,
+      ...change,
+      ...(merges && { expectedHeadSha: shown.headSha }),
+    });
+  }
+
+  async commentOnPullRequest({ ref }: PullRequestDetail, body: string): Promise<"accepted" | "unknown"> {
+    if (!body.trim()) throw new T3Error("invalid-input", "Write a comment first.");
+    return this.write("pullRequests.comment", { ...ref, body });
+  }
+
+  /** Refused, like a merge, if there are newer commits. */
+  async reviewPullRequest(
+    { ref, headSha }: PullRequestDetail,
+    verdict: ReviewVerdict,
+    body: string,
+  ): Promise<"accepted" | "unknown"> {
+    if (verdict !== "approve" && !body.trim()) throw new T3Error("invalid-input", "Say what should change.");
+    return this.write("pullRequests.submitReview", {
+      ...ref,
+      verdict,
+      body,
+      comments: [],
+      ...(headSha && { expectedHeadSha: headSha }),
+    });
+  }
+
+  /** Sends a change to the host once. T3 cannot tell a second try from a new one, so nothing repeats it. */
+  private async write(method: string, payload: object): Promise<"accepted" | "unknown"> {
+    if (!this.canChangePullRequests) {
+      throw new T3Error("missing-scope", "This connection can only read pull requests. Pair again to change them.");
+    }
+    const rpc = this.requireLive();
+    try {
+      await rpc.call(method, payload, PULL_REQUEST_MS);
+      return "accepted";
+    } catch (cause) {
+      const error = toT3Error(cause);
+      if (error.code === "disconnected" || error.code === "timeout") return "unknown";
+      throw error;
+    }
   }
 
   private async loadThread(threadId: string, part = "bounded"): Promise<unknown> {
